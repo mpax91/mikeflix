@@ -52,7 +52,15 @@ export function StatsHero({ items }: { items: Item[] }) {
         {wall.map((row, r) => (
           <div key={r} className={`stats__row stats__row--${r}`}>
             {[...row, ...row].map((it, k) => (
-              <img key={it.id + k} src={thumb(it.id, 180)} alt="" decoding="async" draggable={false} onError={(e) => ((e.target as HTMLImageElement).style.visibility = 'hidden')} />
+              <img
+                key={it.id + k}
+                src={thumb(it.id, 180)}
+                alt=""
+                decoding="async"
+                draggable={false}
+                onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
+                onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
+              />
             ))}
           </div>
         ))}

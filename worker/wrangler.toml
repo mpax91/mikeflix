@@ -14,10 +14,15 @@ migrations_dir = "migrations"
 # Separate bookkeeping table so these migrations never mix with MikeOS's.
 migrations_table = "fam_migrations"
 
+# Permanent poster store: each poster is fetched from the NAS once, ever.
+[[r2_buckets]]
+binding = "POSTERS"
+bucket_name = "mikeflix-posters"
+
 [triggers]
-# 10:15 UTC: after MikeOS's 9:00 Plex sync. Marks requests whose title
-# has shown up in the library as "added".
-crons = ["15 10 * * *"]
+# 10:15 UTC: after MikeOS's 9:00 Plex sync, marks requests whose title has
+# shown up as "added". Hourly at :40: stores posters for new titles in R2.
+crons = ["15 10 * * *", "40 * * * *"]
 
 [vars]
 APP_NAME = "MikeFlix"

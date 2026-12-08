@@ -83,6 +83,7 @@ export const api = {
   setRequest: (key: string, id: string, status: string, note?: string) =>
     j(`/api/manage/requests/${id}`, { method: 'PATCH', headers: { 'x-admin-key': key }, body: JSON.stringify({ status, note }) }),
   setReport: (key: string, id: string, status: string) => j(`/api/manage/reports/${id}`, { method: 'PATCH', headers: { 'x-admin-key': key }, body: JSON.stringify({ status }) }),
+  warm: (key: string, cursor: string) => j<{ next: string | null; stored: number; checked: number }>(`/api/manage/warm?cursor=${encodeURIComponent(cursor)}`, { method: 'POST', headers: { 'x-admin-key': key } }),
   checkArrivals: (key: string) => j<{ added: number }>('/api/manage/check-arrivals', { method: 'POST', headers: { 'x-admin-key': key } }),
 };
 

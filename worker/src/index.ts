@@ -8,6 +8,7 @@ import { Hono } from 'hono';
 
 export interface Env {
   DB: D1Database;
+  POSTERS?: R2Bucket;
   APP_NAME: string;
   ALLOWED_ORIGINS: string;
   HIDDEN_LIBRARIES: string;
@@ -299,55 +300,103 @@ app.get('/api/item/:id', async (c) => {
   });
 });
 
-/** Poster proxy. Sizes snap to three widths so the edge cache stays small
- * and nobody can make the NAS resize endlessly. Cached at Cloudflare for
- * a week, so each poster costs the NAS one hit. */
+/** Posters. Order: Cloudflare edge cache → R2 (permanent) → the NAS.
+ * Sizes snap to three widths. The R2 key includes a hash of Plex's
+ * thumb path, so a changed poster in Plex gets fetched fresh. */
 const SIZES = [180, 360, 720];
-app.get('/api/thumb/:id', async (c) => {
-  const want = Number(c.req.query('w') ?? 360);
-  const w = SIZES.reduce((best, s) => (Math.abs(s - want) < Math.abs(best - want) ? s : best), 360);
-  const id = c.req.param('id');
-  const url = new URL(c.req.url);
-  url.search = `?w=${w}`;
-  const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default;
-  const key = new Request(url.toString(), { method: 'GET' });
-  const hit = cache ? await cache.match(key) : undefined;
-  if (hit) return new Response(hit.body, hit);
+const snap = (want: number) => SIZES.reduce((best, s) => (Math.abs(s - want) < Math.abs(best - want) ? s : best), 360);
+const IMG_HEADERS = { 'cache-control': 'public, max-age=2592000, immutable' };
 
-  const row = await c.env.DB.prepare('SELECT thumb_key, library_id, type, parent_id FROM plex_items WHERE id = ?').bind(id).first<{ thumb_key: string | null; library_id: string }>();
-  if (!row?.thumb_key) return c.notFound();
-  const libs = await visibleLibraryIds(c.env);
-  if (!libs.includes(row.library_id)) return c.notFound();
-  if (!c.env.PLEX_SERVER_URL || !c.env.PLEX_TOKEN) return c.json({ error: 'Plex not connected' }, 503);
+async function posterKey(id: string, thumbKey: string, w: number) {
+  return `p/${id}/${w}-${await sha(thumbKey)}.jpg`;
+}
 
-  const base = c.env.PLEX_SERVER_URL.replace(/\/$/, '') + '/';
-  const src = new URL(row.thumb_key, base);
-  src.searchParams.set('X-Plex-Token', c.env.PLEX_TOKEN);
+async function fetchFromNas(env: Env, thumbKey: string, w: number): Promise<ArrayBuffer | null> {
+  if (!env.PLEX_SERVER_URL || !env.PLEX_TOKEN) return null;
+  const base = env.PLEX_SERVER_URL.replace(/\/$/, '') + '/';
+  const src = new URL(thumbKey, base);
+  src.searchParams.set('X-Plex-Token', env.PLEX_TOKEN);
   const t = new URL('/photo/:/transcode', base);
   t.searchParams.set('width', String(w));
   t.searchParams.set('height', String(Math.round(w * 1.5)));
   t.searchParams.set('minSize', '1');
+  t.searchParams.set('quality', '80');
   t.searchParams.set('url', src.pathname + src.search);
-  t.searchParams.set('X-Plex-Token', c.env.PLEX_TOKEN);
-  let res: Response;
+  t.searchParams.set('X-Plex-Token', env.PLEX_TOKEN);
   try {
-    res = await fetch(t.toString(), { signal: AbortSignal.timeout(10000) });
+    const res = await fetch(t.toString(), { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return null;
+    return await res.arrayBuffer();
   } catch {
-    return c.notFound();
+    return null;
   }
-  if (!res.ok) return c.notFound();
-  const bytes = await res.arrayBuffer();
-  const headers = { 'content-type': res.headers.get('content-type') ?? 'image/jpeg', 'cache-control': 'public, max-age=604800, immutable' };
-  const out = new Response(bytes, { headers });
-  if (cache) {
-    const put = cache.put(key, new Response(bytes, { headers }));
-    try {
-      c.executionCtx.waitUntil(put);
-    } catch {
-      await put;
-    }
+}
+
+app.get('/api/thumb/:id', async (c) => {
+  const w = snap(Number(c.req.query('w') ?? 360));
+  const id = c.req.param('id');
+  const url = new URL(c.req.url);
+  url.search = `?w=${w}`;
+  const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default;
+  const ckey = new Request(url.toString(), { method: 'GET' });
+  const hit = cache ? await cache.match(ckey) : undefined;
+  if (hit) return new Response(hit.body, hit);
+
+  const row = await c.env.DB.prepare('SELECT thumb_key, library_id FROM plex_items WHERE id = ?').bind(id).first<{ thumb_key: string | null; library_id: string }>();
+  if (!row?.thumb_key) return c.notFound();
+  const libs = await visibleLibraryIds(c.env);
+  if (!libs.includes(row.library_id)) return c.notFound();
+
+  const rkey = await posterKey(id, row.thumb_key, w);
+  let bytes: ArrayBuffer | null = null;
+  const stored = c.env.POSTERS ? await c.env.POSTERS.get(rkey) : null;
+  if (stored) bytes = await stored.arrayBuffer();
+  else {
+    bytes = await fetchFromNas(c.env, row.thumb_key, w);
+    if (!bytes) return c.notFound();
+    if (c.env.POSTERS) c.executionCtx.waitUntil(c.env.POSTERS.put(rkey, bytes, { httpMetadata: { contentType: 'image/jpeg' } }));
   }
-  return out;
+  const headers = { 'content-type': 'image/jpeg', ...IMG_HEADERS };
+  if (cache) c.executionCtx.waitUntil(cache.put(ckey, new Response(bytes, { headers })));
+  return new Response(bytes, { headers });
+});
+
+/** Store missing posters in R2: titles (180 + 360 wide) in id order from
+ * `cursor`. Returns the next cursor, or null when the library is done. */
+export async function warmPosters(env: Env, cursor: string, limit: number): Promise<{ next: string | null; stored: number; checked: number }> {
+  if (!env.POSTERS) return { next: null, stored: 0, checked: 0 };
+  const libs = await visibleLibraryIds(env);
+  const { results } = await env.DB.prepare(
+    `SELECT id, thumb_key FROM plex_items
+     WHERE type IN ('movie','show') AND thumb_key IS NOT NULL AND library_id IN (${inList(libs)}) AND id > ?
+     ORDER BY id LIMIT ?`,
+  )
+    .bind(...libs, cursor, limit)
+    .all<{ id: string; thumb_key: string }>();
+  const rows = results ?? [];
+  let stored = 0;
+  // A few at a time so the NAS isn't hammered.
+  for (let i = 0; i < rows.length; i += 6) {
+    await Promise.all(
+      rows.slice(i, i + 6).flatMap((r) =>
+        [180, 360].map(async (w) => {
+          const key = await posterKey(r.id, r.thumb_key, w);
+          if (await env.POSTERS!.head(key)) return;
+          const bytes = await fetchFromNas(env, r.thumb_key, w);
+          if (bytes) {
+            await env.POSTERS!.put(key, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
+            stored++;
+          }
+        }),
+      ),
+    );
+  }
+  return { next: rows.length === limit ? rows[rows.length - 1].id : null, stored, checked: rows.length };
+}
+
+app.post('/api/manage/warm', async (c) => {
+  if (!isAdmin(c)) return c.json({ error: 'nope' }, 401);
+  return c.json(await warmPosters(c.env, c.req.query('cursor') ?? '', 60));
 });
 
 // ---------- TMDB lookup (optional) ----------
@@ -614,9 +663,30 @@ app.post('/api/manage/check-arrivals', async (c) => {
   return c.json({ added: await markArrivals(c.env) });
 });
 
+/** Hourly: make sure the 80 most recently added titles have posters in R2. */
+async function warmNewest(env: Env) {
+  if (!env.POSTERS) return;
+  const libs = await visibleLibraryIds(env);
+  const { results } = await env.DB.prepare(
+    `SELECT id, thumb_key FROM plex_items WHERE type IN ('movie','show') AND thumb_key IS NOT NULL AND library_id IN (${inList(libs)})
+     ORDER BY added_at DESC LIMIT 80`,
+  )
+    .bind(...libs)
+    .all<{ id: string; thumb_key: string }>();
+  for (const r of results ?? []) {
+    for (const w of [180, 360]) {
+      const key = await posterKey(r.id, r.thumb_key, w);
+      if (await env.POSTERS.head(key)) continue;
+      const bytes = await fetchFromNas(env, r.thumb_key, w);
+      if (bytes) await env.POSTERS.put(key, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
+    }
+  }
+}
+
 export default {
   fetch: app.fetch,
-  async scheduled(_e: ScheduledEvent, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(markArrivals(env));
+  async scheduled(e: ScheduledEvent, env: Env, ctx: ExecutionContext) {
+    if (e.cron === '15 10 * * *') ctx.waitUntil(markArrivals(env));
+    else ctx.waitUntil(warmNewest(env));
   },
 };

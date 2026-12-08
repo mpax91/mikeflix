@@ -12,13 +12,28 @@ function hash(s: string): number {
  * art or the NAS is asleep. */
 export function Poster({ id, title, has = true, w = 360, src, className }: { id?: string; title: string; has?: boolean; w?: number; src?: string | null; className?: string }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const url = src ?? (id && has ? thumb(id, w) : null);
   const h = hash(title);
   const style = { background: `linear-gradient(155deg, hsl(${h % 360} 55% 32%), hsl(${(h + 70) % 360} 60% 14%))` };
   return (
-    <div className={`poster ${className ?? ''}`} style={style}>
+    <div className={`poster ${url && !failed && !loaded ? 'is-loading' : ''} ${className ?? ''}`} style={url && !failed ? undefined : style}>
       {!url || failed ? <span className="poster__fallback">{title}</span> : null}
-      {url && !failed ? <img src={url} alt={title} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} /> : null}
+      {url && !failed ? (
+        <img
+          src={url}
+          alt={title}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          className={loaded ? 'is-loaded' : ''}
+          ref={(el) => {
+            if (el?.complete && el.naturalWidth && !loaded) setLoaded(true);
+          }}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+      ) : null}
     </div>
   );
 }

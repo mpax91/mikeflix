@@ -69,6 +69,25 @@ export function Manage() {
           <button
             className="chip chip--ghost"
             onClick={async () => {
+              let cursor = '';
+              let stored = 0;
+              let checked = 0;
+              for (;;) {
+                const r = await api.warm(key, cursor);
+                stored += r.stored;
+                checked += r.checked;
+                toast(`Posters: ${checked} titles checked, ${stored} new`);
+                if (!r.next) break;
+                cursor = r.next;
+              }
+              toast(`All posters stored (${stored} new)`);
+            }}
+          >
+            🖼 Load all posters
+          </button>
+          <button
+            className="chip chip--ghost"
+            onClick={async () => {
               const r = await api.checkArrivals(key);
               toast(`${r.added} marked as arrived`);
               load();
