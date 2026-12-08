@@ -162,7 +162,8 @@ export function saveWinner(id: string) {
 }
 
 // ---------- filtering ----------
-const isSpecial = (it: Item) => it.k === 'm' && (it.g.some((g) => /stand.?up/i.test(g)) || (it.min > 0 && it.min <= 75));
+// "Something short": any movie under an hour, or a real stand-up special.
+const isSpecial = (it: Item) => it.k === 'm' && ((it.min > 0 && it.min <= 60) || /stand-?up (special|set|performance)|comedy special/i.test(it.s));
 
 export function eligible(items: Item[], a: Partial<Answers>, exclude: Set<string> = new Set()): Item[] {
   const minutes = a.minutes ?? 999;

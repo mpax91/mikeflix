@@ -56,7 +56,7 @@ const TIMES: Opt<number>[] = [
 const FORMATS: Opt<Format>[] = [
   { v: 'movie', icon: '🎞️', label: 'A movie' },
   { v: 'episodes', icon: '📺', label: 'Some episodes' },
-  { v: 'short', icon: '🎤', label: 'Something short', sub: 'stand-up, specials' },
+  { v: 'short', icon: '⏱️', label: 'Something short', sub: 'under an hour' },
   { v: 'any', icon: '🎲', label: 'Surprise me' },
 ];
 const GLASS: Opt<Drink>[] = [

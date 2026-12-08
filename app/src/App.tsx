@@ -4,6 +4,7 @@ import { DetailSheet } from './Detail';
 import { Drawer } from './Drawer';
 import { finishSignIn, refreshMe } from './plexauth';
 import { Home } from './Home';
+import { Kids } from './Kids';
 import { Manage } from './Manage';
 import { Pick } from './Pick';
 import { Requests } from './Requests';
@@ -76,6 +77,7 @@ export function App() {
         {page === 'requests' && <Requests />}
         {page === 'list' && <MyList />}
         {page === 'manage' && <Manage />}
+        {page === 'kids' && <Kids />}
       </main>
       <nav className="tabbar">
         {TABS.map((t) =>

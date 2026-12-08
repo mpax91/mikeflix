@@ -207,6 +207,9 @@ export function Drawer() {
           <button className="dlink" onClick={() => (close(), go('list'))}>
             ★ My List
           </button>
+          <button className="dlink" onClick={() => (close(), go('kids'))}>
+            🧸 Kids Corner
+          </button>
           <button className="dlink" onClick={() => (close(), go('pick'))}>
             🎲 Movie Night Machine
           </button>

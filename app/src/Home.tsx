@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { Item } from './api';
+import { getKidAges, kidsLabel, kidsRows } from './Kids';
 import { MIKES_PICKS } from './picks';
 import { currentSeason, inSeason } from './picker';
 import { StatsHero } from './StatsHero';
@@ -99,7 +100,9 @@ export function Home() {
     const studio = pickOfDay([...studios.entries()].filter(([, n]) => n >= 10).map(([s]) => s), 'studio');
     if (studio) add({ key: 'studio', title: `From ${studio}`, sub: 'studio spotlight', items: daily(items.filter((i) => i.st === studio), 'st'), to: `search/studio/${encodeURIComponent(studio)}` });
 
-    add({ key: 'standup', title: 'Stand-up specials', items: daily(movies.filter((m) => m.g.some((g) => /stand.?up/i.test(g)) || (has(m, 'comedy') && m.min > 0 && m.min <= 75)), 'su') });
+    // No stand-up genre exists in the library, so: comedy + documentary.
+    const standup = /stand-?up (special|comedy|set|performance|show)|comedy special/i;
+    add({ key: 'comedydocs', title: 'Comedy docs & specials', items: daily(items.filter((i) => (has(i, 'comedy') && has(i, 'documentary')) || (has(i, 'comedy') && standup.test(i.s))), 'cd') });
     add({ key: 'crime', title: 'True crime', items: daily(items.filter((i) => has(i, 'documentary') && has(i, 'crime')), 'tc') });
     add({ key: 'thrill', title: 'Edge of your seat', items: daily(movies.filter((m) => has(m, 'thriller', 'horror') && score(m) >= 6.8 && unseen(m)), 't') });
 
@@ -160,7 +163,11 @@ export function Home() {
         <Row key={r.key} title={r.title} sub={r.sub} items={r.items} rank={r.rank} to={r.to} progress={r.progress} special={r.special} />
       ))}
       {mine.length ? <Row title="★ My List" items={mine.slice(0, 20)} to="list" /> : null}
-      {rows.slice(2).map((r) => (
+      {rows.slice(2, 3).map((r) => (
+        <Row key={r.key} title={r.title} sub={r.sub} items={r.items} rank={r.rank} to={r.to} progress={r.progress} special={r.special} />
+      ))}
+      <KidsTeaser items={items!} />
+      {rows.slice(3).map((r) => (
         <Row key={r.key} title={r.title} sub={r.sub} items={r.items} rank={r.rank} to={r.to} progress={r.progress} special={r.special} />
       ))}
 
@@ -172,6 +179,36 @@ export function Home() {
       </footer>
     </div>
   );
+}
+
+/** Kids row on home: picks for the saved ages, or a nudge to set them. */
+function KidsTeaser({ items }: { items: Item[] }) {
+  const ages = getKidAges();
+  const data = useMemo(() => (ages.length ? kidsRows(items, ages) : null), [items, ages.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!data) {
+    return (
+      <button className="kidspromo" onClick={() => go('kids')}>
+        <span className="kidspromo__icon">🧸</span>
+        <span>
+          <b>Kids Corner</b>
+          <small>Add your kids' ages and get shows and movies that fit.</small>
+        </span>
+        <span className="kidspromo__go">›</span>
+      </button>
+    );
+  }
+  // Interleave the kids rows (shows, movies, animated…) into one mixed row.
+  const mixed: Item[] = [];
+  const seen = new Set<string>();
+  for (let k = 0; mixed.length < 20 && k < 20; k++)
+    for (const r of data.rows) {
+      const it = r.items[k];
+      if (it && !seen.has(it.id)) {
+        seen.add(it.id);
+        mixed.push(it);
+      }
+    }
+  return mixed.length ? <Row title="🧸 For the kids" sub={kidsLabel(ages)} items={mixed} to="kids" /> : null;
 }
 
 export function Loading() {
