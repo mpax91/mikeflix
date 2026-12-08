@@ -17,17 +17,28 @@ export interface Slide {
   open?: { title?: string; search?: string; path?: string };
 }
 
-/** Which streaming service a title's studio usually lives on. Conservative
- * on purpose: a title only counts when its studio clearly maps. */
+/** Where a title would stream if you paid for it. A title counts toward a
+ * service when its studio clearly maps there, or when it's a well-known
+ * original of that service (originals are usually credited to their
+ * production company, not the platform, e.g. Stranger Things → 21 Laps). */
+const ORIGINALS: Record<string, string[]> = {
+  Netflix: ['Stranger Things', 'The Crown', 'Ozark', 'Wednesday', 'Squid Game', 'Bridgerton', 'Making a Murderer', 'Tiger King', 'Narcos', 'Mindhunter', 'BoJack Horseman', 'Black Mirror', 'Adolescence', 'Baby Reindeer', 'The Irishman', 'Orange Is the New Black', 'House of Cards', 'Cobra Kai', 'Wild Wild Country', 'The Haunting of Hill House', 'Big Mouth', 'You', 'Dead to Me', 'American Vandal', 'Unbelievable', "The Queen's Gambit", 'Lupin', 'The Diplomat', 'I Think You Should Leave with Tim Robinson', 'The Last Dance', "Don't F**k with Cats: Hunting an Internet Killer", 'The Tinder Swindler', 'Bird Box', 'Murder Mystery', 'Tires', 'The Witcher', 'Beef', 'Dark', 'Money Heist', 'Russian Doll', 'Sex Education', 'The Umbrella Academy', 'Maid', 'Roma', 'Marriage Story', 'Glass Onion: A Knives Out Mystery', "Don't Look Up", 'The Night Agent', 'Nobody Wants This', '3 Body Problem', 'Ripley'],
+  'Apple TV': ['Ted Lasso', 'Severance', 'Slow Horses', 'The Morning Show', 'Shrinking', 'For All Mankind', 'Silo', 'Black Bird', 'Killers of the Flower Moon', 'Mythic Quest', 'Masters of the Air', 'Presumed Innocent', 'Disclaimer', 'Bad Monkey', 'Your Friends & Neighbors', 'Stick', 'Tetris', 'Pachinko', 'Bad Sisters', 'The Studio', 'Pluribus', 'Hijack', 'Lessons in Chemistry', 'CODA', 'Napoleon', 'F1'],
+  'Prime Video': ['Fallout', 'The Marvelous Mrs. Maisel', "Tom Clancy's Jack Ryan", 'Bosch', 'Air', 'Saltburn', 'Transparent', 'Sneaky Pete', 'Patriot', 'The Boys', 'Reacher', 'Invincible', 'Fleabag', 'Good Omens', 'The Terminal List', 'Gen V', "Clarkson's Farm", 'The Grand Tour', 'Upload', 'Mr. & Mrs. Smith', 'Daisy Jones & the Six'],
+};
+
+// Cheapest ad-free monthly plan for each (Dec 2026: Consumer Reports, Tom's
+// Guide, Benzinga, The Streamable, ESPN's Sept 2026 pricing).
 const SERVICES: { name: string; re: RegExp; monthly: number }[] = [
-  // Cheapest ad-free plans, checked Dec 2026 (Tom's Guide, Benzinga).
-  { name: 'Disney+ & Hulu', re: /disney|pixar|marvel|lucasfilm|touchstone|20th century|national geographic|\bfx\b|fx productions|searchlight|abc studios|hulu/i, monthly: 20 },
+  { name: 'Netflix', re: /netflix/i, monthly: 19.99 },
+  { name: 'Disney+ & Hulu', re: /disney|pixar|marvel|lucasfilm|touchstone|20th century|national geographic|\bfx\b|fx productions|searchlight|abc studios|hulu/i, monthly: 22 },
   { name: 'HBO Max', re: /\bhbo\b|warner bros\. television|cinemax/i, monthly: 18.49 },
   { name: 'Peacock', re: /universal|\bnbc|\bucp\b|dreamworks|focus features|illumination/i, monthly: 17 },
   { name: 'Paramount+', re: /paramount|\bcbs\b|showtime|comedy central|nickelodeon|\bmtv\b/i, monthly: 14 },
   { name: 'Apple TV', re: /\bapple\b/i, monthly: 13 },
   { name: 'Prime Video', re: /amazon|\bmgm\b|metro-goldwyn/i, monthly: 12 },
-  { name: 'Netflix', re: /netflix/i, monthly: 19.99 },
+  { name: 'ESPN', re: /\bespn\b/i, monthly: 13.99 },
+  { name: 'AMC+', re: /\bamc\b/i, monthly: 10 },
 ];
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
@@ -59,8 +70,14 @@ export function buildSlides(items: Item[]): Slide[] {
   const decades = new Map<number, number>();
   for (const i of dated) decades.set(Math.floor(i.y! / 10) * 10, (decades.get(Math.floor(i.y! / 10) * 10) ?? 0) + 1);
 
-  const svc = SERVICES.map((s) => ({ ...s, n: items.filter((i) => i.st && s.re.test(i.st)).length })).filter((s) => s.n >= 3);
-  const yearly = svc.reduce((a, s) => a + s.monthly, 0) * 12;
+  const byTitle = new Map<string, Set<string>>();
+  for (const [svcName, list] of Object.entries(ORIGINALS)) byTitle.set(svcName, new Set(list.map((t) => t.toLowerCase())));
+  const svc = SERVICES.map((sv) => ({
+    ...sv,
+    n: items.filter((i) => (i.st && sv.re.test(i.st)) || byTitle.get(sv.name)?.has(i.t.toLowerCase())).length,
+  })).filter((sv) => sv.n >= 3);
+  const monthly = svc.reduce((a, sv) => a + sv.monthly, 0);
+  const yearly = monthly * 12;
 
   const yrs = Math.floor(days / 365);
   const mos = Math.round((days - yrs * 365) / 30.4);
@@ -96,7 +113,7 @@ export function buildSlides(items: Item[]): Slide[] {
       value: yearly,
       prefix: '$',
       suffix: '/yr',
-      line: `What streaming all this ad-free would cost across ${svc.length} services. Here: $0, and no ads.`,
+      line: `What it'd cost to stream all this ad-free: ${svc.length} services at $${Math.round(monthly)} a month. Here: $0, and no ads.`,
       chips: svc.map((s) => s.name),
     },
     {
