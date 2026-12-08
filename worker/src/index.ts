@@ -132,18 +132,21 @@ async function machineId(env: Env): Promise<string | null> {
 async function edgeCached(c: { req: { url: string }; executionCtx: { waitUntil(p: Promise<unknown>): void } }, ttl: number, make: () => Promise<Response>): Promise<Response> {
   const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default;
   const key = new Request(c.req.url, { method: 'GET' });
-  const store = async (res: Response) => {
-    if (!res.ok || !cache) return;
-    const copy = new Response(res.clone().body, res);
-    copy.headers.set('cache-control', 'public, max-age=604800');
-    copy.headers.set('x-built-at', String(Date.now()));
-    await cache.put(key, copy);
+  // Bodies are read to text once and copied, never tee'd: cloning a large
+  // streamed body into cache.put stalled the response for ~30s.
+  const build = async (): Promise<{ body: string; status: number; type: string }> => {
+    const res = await make();
+    return { body: await res.text(), status: res.status, type: res.headers.get('content-type') ?? 'application/json' };
+  };
+  const store = async (b: { body: string; status: number; type: string }) => {
+    if (b.status !== 200 || !cache) return;
+    await cache.put(key, new Response(b.body, { headers: { 'content-type': b.type, 'cache-control': 'public, max-age=604800', 'x-built-at': String(Date.now()) } }));
   };
   const hit = cache ? await cache.match(key) : undefined;
   if (hit) {
     const age = (Date.now() - Number(hit.headers.get('x-built-at') ?? 0)) / 1000;
     if (age > ttl) {
-      const refresh = make().then(store).catch(() => {});
+      const refresh = build().then(store).catch(() => {});
       try {
         c.executionCtx.waitUntil(refresh);
       } catch {
@@ -154,13 +157,13 @@ async function edgeCached(c: { req: { url: string }; executionCtx: { waitUntil(p
     out.headers.set('cache-control', 'public, max-age=60');
     return out;
   }
-  const res = await make();
+  const b = await build();
   try {
-    c.executionCtx.waitUntil(store(res.clone()));
+    c.executionCtx.waitUntil(store(b));
   } catch {
-    await store(res.clone());
+    await store(b);
   }
-  return res;
+  return new Response(b.body, { status: b.status, headers: { 'content-type': b.type, 'cache-control': 'public, max-age=60' } });
 }
 
 // Temporary: per-query timings (numbers only) to find the slow path.
