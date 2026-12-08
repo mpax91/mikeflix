@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import type { Item } from './api';
 import { currentSeason, getTaste, inSeason } from './picker';
-import { go, openTitle, useStore } from './store';
-import { Poster, Row, Wordmark, meta } from './ui';
+import { go, useStore } from './store';
+import { StatsHero } from './StatsHero';
+import { Row, Wordmark } from './ui';
 
 const byAdded = (a: Item, b: Item) => (b.a ?? '').localeCompare(a.a ?? '');
 const has = (it: Item, ...gs: string[]) => it.g.some((g) => gs.includes(g.toLowerCase()));
@@ -23,12 +24,7 @@ export function Home() {
     const season = currentSeason();
     const taste = getTaste();
     const favGenre = Object.entries(taste).sort((a, b) => b[1] - a[1])[0];
-    const hero = shuffleDaily(
-      items.filter((i) => i.p && (i.r ?? 0) >= 7 && i.s).sort(byAdded).slice(0, 40),
-      'hero',
-    ).slice(0, 6);
     return {
-      hero,
       season,
       seasonal: season ? shuffleDaily(items.filter((i) => inSeason(season, i)), 's').slice(0, 24) : [],
       newMovies: [...movies].sort(byAdded).slice(0, 20),
@@ -46,7 +42,6 @@ export function Home() {
   }, [items]);
 
   if (!rows) return <Loading />;
-  const hero = rows.hero[0];
   const mine = list.map((id) => byId.get(id)).filter(Boolean) as Item[];
 
   return (
@@ -58,17 +53,7 @@ export function Home() {
         </button>
       </header>
 
-      {hero ? (
-        <button className="hero" onClick={() => openTitle(hero.id)}>
-          <Poster id={hero.id} title={hero.t} has={!!hero.p} w={720} className="hero__bg" />
-          <div className="hero__shade" />
-          <div className="hero__body">
-            <span className="eyebrow">Tonight's spotlight</span>
-            <h1>{hero.t}</h1>
-            <p className="hero__meta">{[meta(hero), hero.g.slice(0, 2).join(' / ')].filter(Boolean).join(' · ')}</p>
-          </div>
-        </button>
-      ) : null}
+      <StatsHero items={items!} />
 
       <button className="pickpromo" onClick={() => go('pick')}>
         <span className="pickpromo__dice">🎲</span>
