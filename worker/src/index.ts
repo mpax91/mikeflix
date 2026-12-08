@@ -340,7 +340,11 @@ app.get('/api/thumb/:id', async (c) => {
   const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default;
   const ckey = new Request(url.toString(), { method: 'GET' });
   const hit = cache ? await cache.match(ckey) : undefined;
-  if (hit) return new Response(hit.body, hit);
+  if (hit) {
+    const r = new Response(hit.body, hit);
+    r.headers.set('x-poster-src', 'edge');
+    return r;
+  }
 
   const row = await c.env.DB.prepare('SELECT thumb_key, library_id FROM plex_items WHERE id = ?').bind(id).first<{ thumb_key: string | null; library_id: string }>();
   if (!row?.thumb_key) return c.notFound();
@@ -358,7 +362,7 @@ app.get('/api/thumb/:id', async (c) => {
   }
   const headers = { 'content-type': 'image/jpeg', ...IMG_HEADERS };
   if (cache) c.executionCtx.waitUntil(cache.put(ckey, new Response(bytes, { headers })));
-  return new Response(bytes, { headers });
+  return new Response(bytes, { headers: { ...headers, 'x-poster-src': stored ? 'r2' : 'nas' } });
 });
 
 /** Store missing posters in R2: titles (180 + 360 wide) in id order from
@@ -393,6 +397,18 @@ export async function warmPosters(env: Env, cursor: string, limit: number): Prom
   }
   return { next: rows.length === limit ? rows[rows.length - 1].id : null, stored, checked: rows.length };
 }
+
+app.get('/api/poster-count', async (c) => {
+  if (!c.env.POSTERS) return c.json({ r2: false });
+  let n = 0;
+  let cursor: string | undefined;
+  do {
+    const page = await c.env.POSTERS.list({ prefix: 'p/', cursor, limit: 1000 });
+    n += page.objects.length;
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return c.json({ r2: true, stored: n });
+});
 
 app.post('/api/manage/warm', async (c) => {
   if (!isAdmin(c)) return c.json({ error: 'nope' }, 401);
