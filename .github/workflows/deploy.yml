@@ -67,6 +67,6 @@ jobs:
           VITE_API_URL: ${{ needs.deploy-worker.outputs.worker_url }}
         run: npm run build
       - name: Create Pages project (first run only)
-        run: npx --yes wrangler pages project create plex-family --production-branch=main || true
+        run: npx --yes wrangler pages project create mikeflix --production-branch=main || true
       - name: Deploy to Cloudflare Pages
-        run: npx --yes wrangler pages deploy dist --project-name=plex-family --branch=main
+        run: npx --yes wrangler pages deploy dist --project-name=mikeflix --branch=main

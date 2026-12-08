@@ -50,7 +50,7 @@ export function Requests() {
     <div className="page page--requests">
       <header className="pagehead">
         <h1>Wishlist</h1>
-        <p>Can't find it? Ask for it. Mike gets an email, and it shows up here when it's added.</p>
+        <p>Can't find it on MikeFlix? Ask for it. Mike gets an email, and it shows up here when it's added.</p>
         <button className="btn btn--primary btn--lg btn--block" onClick={() => setComposer('')}>
           ＋ Request a movie or show
         </button>
@@ -239,7 +239,7 @@ function Composer({ initial, onClose, onDone, ask }: { initial: string | null; o
                           {r.year ?? '—'} · {r.type === 'show' ? 'TV' : 'Movie'}
                         </small>
                       </span>
-                      {have ? <em className="lookup__have">On the server</em> : <em>Request</em>}
+                      {have ? <em className="lookup__have">On MikeFlix</em> : <em>Request</em>}
                     </button>
                   );
                 })}

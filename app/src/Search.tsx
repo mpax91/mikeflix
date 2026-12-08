@@ -115,7 +115,7 @@ export function Search() {
       ) : (
         <div className="empty">
           <div className="empty__big">🍿</div>
-          <h3>Not on the server… yet</h3>
+          <h3>Not on MikeFlix… yet</h3>
           <p>Nothing matches “{q}”. Ask Mike to add it.</p>
           <button className="btn btn--primary" onClick={() => go(`requests/new/${encodeURIComponent(q.trim())}`)}>
             Request “{q.trim() || 'something'}”

@@ -1,4 +1,6 @@
-# Mikeflix: Plex for friends & family
+# MikeFlix
+
+Mike's movie & TV library for friends and family, at **https://mikeflix.pages.dev**.
 
 A mobile-first PWA that lets friends and family:
 
@@ -7,6 +9,7 @@ A mobile-first PWA that lets friends and family:
 - **Report problems** on any movie, show or single episode (wrong episode, bad quality, audio sync, subtitles, won't play…). Mike gets an email with the file path
 - **Play the Movie Night Machine**: who's watching (and are kids in the room), how much time, movie vs episodes, new vs classic, the weather and whether the fire's on, what's in your glass (wine, beer, liquor, gummies and how strong), what's for dinner, and the mood. Then swipe through a deck, pass the phone so everyone votes in secret, run a head-to-head showdown, and get a confetti winner reveal with **Watch in Plex**. There's also a 🎰 **Feeling lucky** slot machine
 - Keep a **My List** (saved on the phone)
+- Mike's MIKEFLIX trailer plays as the intro (once a day, tap to enter so the sound plays) and before every Movie Night Machine winner reveal. Files are in `app/public/intro/`
 
 No login. Anyone with the link can use it.
 
@@ -15,7 +18,7 @@ No login. Anyone with the link can use it.
 ```
 Plex (NAS) ──nightly sync──▶ MikeOS Worker ──▶ D1: mikeos-db (plex_items …)
                                                     ▲
-Family PWA (Pages) ──▶ plex-family-api Worker ──────┘ reads plex_* , writes fam_*
+MikeFlix PWA (Pages) ──▶ mikeflix-api Worker ──────┘ reads plex_* , writes fam_*
                               └──▶ Plex (poster images only, edge-cached a week)
 ```
 
@@ -40,8 +43,8 @@ Family PWA (Pages) ──▶ plex-family-api Worker ──────┘ reads 
    - `FROM_EMAIL`: `onboarding@resend.dev` works for testing, but it only delivers to your Resend account's own address. Verify a domain in Resend (e.g. thebedfordbee.com) to send from it
    - `HIDDEN_LIBRARIES`: e.g. `Home Videos,Music Videos`
    - `APP_NAME`: rename the app here (also in `app/index.html` + `app/public/manifest.webmanifest`)
-3. **Push to `main`.** The workflow applies the `fam_*` migration, deploys the Worker, sets the secrets, builds the app and deploys it to Cloudflare Pages (`plex-family`).
-4. If Cloudflare gives the Pages site a different hostname than `plex-family.pages.dev`, put the real one in `ALLOWED_ORIGINS` and `APP_URL`.
+3. **Push to `main`.** The workflow applies the `fam_*` migration, deploys the Worker, sets the secrets, builds the app and deploys it to Cloudflare Pages (`mikeflix`).
+4. If Cloudflare gives the Pages site a different hostname than `mikeflix.pages.dev`, put the real one in `ALLOWED_ORIGINS` and `APP_URL`.
 
 ## Using it
 

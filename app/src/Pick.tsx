@@ -20,7 +20,7 @@ import {
   type Weather,
 } from './picker';
 import { go, openTitle, toggleList, useStore } from './store';
-import { Confetti, Poster, fmtMin } from './ui';
+import { Confetti, Poster, Sting, fmtMin } from './ui';
 
 type Dir = 'yes' | 'no' | 'star';
 type Stage =
@@ -964,7 +964,9 @@ function Winner({ card, via, onAgain, onRestart }: { card: Card; via: string; on
   const { config, list } = useStore();
   const [fire, setFire] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  const [sting, setSting] = useState(true);
   useEffect(() => {
+    if (sting) return;
     saveWinner(card.item.id);
     const t1 = setTimeout(() => setRevealed(true), 450);
     const t2 = setTimeout(() => setFire(Date.now()), 700);
@@ -972,10 +974,11 @@ function Winner({ card, via, onAgain, onRestart }: { card: Card; via: string; on
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, [card.item.id]);
-  const headline = via === 'star' ? 'Love at first swipe' : via === 'slot' ? 'The machine has spoken' : via === 'match' ? 'Everybody agrees' : 'And the winner is…';
+  }, [card.item.id, sting]);
+  const headline = via === 'star' ? 'Love at first swipe' : via === 'slot' ? 'The machine has spoken' : via === 'match' ? 'Everybody agrees' : 'Now showing on MikeFlix';
   return (
     <div className="pick winner">
+      {sting ? <Sting onDone={() => setSting(false)} /> : null}
       <Confetti fire={fire} />
       <p className="eyebrow">{headline}</p>
       <div className={`winner__flip ${revealed ? 'is-revealed' : ''}`}>
@@ -992,7 +995,7 @@ function Winner({ card, via, onAgain, onRestart }: { card: Card; via: string; on
       {card.pairsWith ? <p className="winner__pairs">🥂 {card.pairsWith}</p> : null}
       <div className="winner__btns">
         <a className="btn btn--primary btn--lg btn--block" href={plexLink(config.machineId, card.item.id)} target="_blank" rel="noreferrer">
-          ▶ Watch in Plex
+          ▶ Play
         </a>
         <div className="winner__row">
           <button className="btn" onClick={() => openTitle(card.item.id)}>

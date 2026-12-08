@@ -280,7 +280,7 @@ export function score(it: Item, a: Answers, taste: Taste): { score: number; why:
   if (it.k === 's') bits.push(`${episodes} episode${episodes > 1 ? 's' : ''} fits your time`);
   if (a.era === 'classic' && it.y) bits.push(`a ${Math.floor(it.y / 10) * 10}s classic`);
   if (a.era === 'new' && it.y && it.y >= THIS_YEAR - 1) bits.push('brand new');
-  if (age <= 30) bits.push('fresh on the server');
+  if (age <= 30) bits.push('new on MikeFlix');
   if (it.r != null && it.r >= 7.8) bits.push(`rated ${it.r.toFixed(1)}`);
   if (ts >= 0.75) bits.push('right up your alley lately');
   const why = bits.slice(0, 3).join(' · ');

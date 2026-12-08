@@ -1,6 +1,6 @@
 // App shell: cache-first. Catalogue: network-first with cached fallback.
 // Posters: cache-first (they're already edge-cached and immutable).
-const SHELL = 'shell-v1';
+const SHELL = 'shell-v2';
 const POSTERS = 'posters-v1';
 const DATA = 'data-v1';
 self.addEventListener('install', (e) => {
@@ -15,6 +15,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Video needs byte-range requests; let the browser fetch it directly.
+  if (url.pathname.endsWith('.mp4')) return;
   if (url.pathname.startsWith('/api/thumb/')) {
     e.respondWith(
       caches.open(POSTERS).then(async (c) => {

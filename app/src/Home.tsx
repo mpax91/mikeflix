@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { Item } from './api';
 import { currentSeason, getTaste, inSeason } from './picker';
 import { go, openTitle, useStore } from './store';
-import { Poster, Row, meta } from './ui';
+import { Poster, Row, Wordmark, meta } from './ui';
 
 const byAdded = (a: Item, b: Item) => (b.a ?? '').localeCompare(a.a ?? '');
 const has = (it: Item, ...gs: string[]) => it.g.some((g) => gs.includes(g.toLowerCase()));
@@ -15,7 +15,7 @@ function shuffleDaily<T>(arr: T[], salt: string): T[] {
 }
 
 export function Home() {
-  const { items, config, list, byId } = useStore();
+  const { items, list, byId } = useStore();
   const rows = useMemo(() => {
     if (!items) return null;
     const movies = items.filter((i) => i.k === 'm');
@@ -52,10 +52,7 @@ export function Home() {
   return (
     <div className="page page--home">
       <header className="topbar">
-        <div className="brand">
-          <span className="brand__mark">▶</span>
-          {config.appName}
-        </div>
+        <Wordmark size={34} />
         <button className="topbar__search" onClick={() => go('search')} aria-label="Search">
           <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2.2" /><path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
         </button>
@@ -86,7 +83,7 @@ export function Home() {
       {mine.length ? <Row title="★ My List" items={mine.slice(0, 20)} /> : null}
       <Row title="Just added: movies" items={rows.newMovies} />
       <Row title="Fresh episodes & shows" items={rows.newShows} />
-      <Row title="Top 10 on the server" items={rows.top} rank />
+      <Row title="Top 10 on MikeFlix" items={rows.top} rank />
       {rows.forYou ? <Row title={`Because you like ${rows.forYou.genre}`} items={rows.forYou.items} /> : null}
       <Row title="Quick laughs" sub="under 30 min" items={rows.quick} />
       <Row title="Comedy night" items={rows.laughs} />

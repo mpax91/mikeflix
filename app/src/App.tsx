@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import type { Item } from './api';
+import { useEffect, useState } from 'react';
+import { local, type Item } from './api';
 import { DetailSheet } from './Detail';
 import { Home } from './Home';
 import { Manage } from './Manage';
@@ -7,7 +7,7 @@ import { Pick } from './Pick';
 import { Requests } from './Requests';
 import { Search } from './Search';
 import { go, load, useRoute, useStore } from './store';
-import { Tile, Toast } from './ui';
+import { Sting, Tile, Toast } from './ui';
 
 function MyList() {
   const { list, byId } = useStore();
@@ -55,13 +55,17 @@ export function App() {
     window.scrollTo(0, 0);
   }, [page]);
   const immersive = page === 'pick';
+  // The trailer greets you once a day (never on the manage page).
+  const today = new Date().toDateString();
+  const [pickKey, setPickKey] = useState(0);
+  const [intro, setIntro] = useState(() => page !== 'manage' && local.get('introDay', '') !== today);
 
   return (
     <div className={`app ${immersive ? 'app--immersive' : ''}`}>
       <main>
         {page === '' && <Home />}
         {page === 'search' && <Search />}
-        {page === 'pick' && <Pick />}
+        {page === 'pick' && <Pick key={pickKey} />}
         {page === 'requests' && <Requests />}
         {page === 'list' && <MyList />}
         {page === 'manage' && <Manage />}
@@ -69,7 +73,7 @@ export function App() {
       <nav className="tabbar">
         {TABS.map((t) =>
           t.path === 'pick' ? (
-            <button key="pick" className={`tabbar__pick ${page === 'pick' ? 'is-on' : ''}`} onClick={() => go('pick')} aria-label="Pick something">
+            <button key="pick" className={`tabbar__pick ${page === 'pick' ? 'is-on' : ''}`} onClick={() => (page === 'pick' ? setPickKey(pickKey + 1) : go('pick'))} aria-label="Pick something">
               <span>🎲</span>
             </button>
           ) : (
@@ -83,6 +87,15 @@ export function App() {
         )}
       </nav>
       <DetailSheet />
+      {intro ? (
+        <Sting
+          gate
+          onDone={() => {
+            local.set('introDay', today);
+            setIntro(false);
+          }}
+        />
+      ) : null}
       <Toast />
     </div>
   );

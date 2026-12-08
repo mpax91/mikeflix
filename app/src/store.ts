@@ -16,7 +16,7 @@ interface State {
 let state: State = {
   items: null,
   byId: new Map(),
-  config: { appName: 'Mikeflix', tmdb: false, machineId: null },
+  config: { appName: 'MikeFlix', tmdb: false, machineId: null },
   error: null,
   name: local.get('name', ''),
   list: local.get<string[]>('list', []),

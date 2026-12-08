@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 
-/** Family Plex API — a small public, read-mostly Worker in front of the
+/** MikeFlix API — a small public, read-mostly Worker in front of the
  * Plex mirror MikeOS keeps in D1. What it exposes on purpose:
  *   titles, years, genres, summaries, ratings, runtimes, posters, episodes.
  * What it never exposes: file paths, watch history, the Plex token, or
@@ -28,7 +28,7 @@ const app = new Hono<C>();
 app.use('*', async (c, next) => {
   const origin = c.req.header('origin') ?? '';
   const allowed = (c.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  const ok = allowed.includes(origin) || /^https:\/\/[a-z0-9-]+\.plex-family\.pages\.dev$/.test(origin);
+  const ok = allowed.includes(origin) || /^https:\/\/[a-z0-9-]+\.mikeflix\.pages\.dev$/.test(origin);
   if (c.req.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,

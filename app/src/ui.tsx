@@ -187,3 +187,57 @@ export function fmtMin(m: number): string {
   if (m < 60) return `${m}m`;
   return `${Math.floor(m / 60)}h ${m % 60 ? `${m % 60}m` : ''}`.trim();
 }
+
+/** The MikeFlix sting (Mike's 4-second trailer), full screen. Tries to play
+ * with sound; browsers only allow that right after a tap, so it falls back
+ * to muted. Tap anywhere to skip. */
+export function Sting({ onDone, gate }: { onDone: () => void; gate?: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [armed, setArmed] = useState(!gate);
+  const [leaving, setLeaving] = useState(false);
+  const portrait = typeof window !== 'undefined' && innerHeight >= innerWidth;
+  const src = portrait ? '/intro/mikeflix-portrait.mp4' : '/intro/mikeflix-landscape.mp4';
+  const finish = () => {
+    if (leaving) return;
+    setLeaving(true);
+    setTimeout(onDone, 350);
+  };
+  useEffect(() => {
+    if (!armed || !ref.current) return;
+    const v = ref.current;
+    v.muted = false;
+    v.play().catch(() => {
+      v.muted = true;
+      v.play().catch(finish);
+    });
+    const safety = setTimeout(finish, 6500);
+    return () => clearTimeout(safety);
+  }, [armed]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className={`sting ${leaving ? 'is-leaving' : ''}`} onClick={() => (armed ? finish() : setArmed(true))}>
+      <video ref={ref} src={src} playsInline preload="auto" poster="/intro/poster-portrait.jpg" onEnded={finish} />
+      {!armed ? (
+        <div className="sting__gate">
+          <button className="sting__enter">▶ Tap to enter</button>
+          <button
+            className="sting__skip"
+            onClick={(e) => {
+              e.stopPropagation();
+              finish();
+            }}
+          >
+            Skip intro
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function Wordmark({ size = 30 }: { size?: number }) {
+  return (
+    <span className="wordmark" style={{ fontSize: size }}>
+      MIKEFLIX
+    </span>
+  );
+}

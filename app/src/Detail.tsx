@@ -75,7 +75,7 @@ function DetailBody({ id }: { id: string }) {
 
       <div className="detail__actions">
         <a className="btn btn--primary" href={plexLink(config.machineId, id)} target="_blank" rel="noreferrer">
-          ▶ Watch in Plex
+          ▶ Play
         </a>
         <button className={`btn ${saved ? 'btn--on' : ''}`} onClick={() => toggleList(id)}>
           {saved ? '★ On My List' : '☆ My List'}
