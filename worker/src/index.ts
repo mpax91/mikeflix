@@ -166,24 +166,6 @@ async function edgeCached(c: { req: { url: string }; executionCtx: { waitUntil(p
   return new Response(b.body, { status: b.status, headers: { 'content-type': b.type, 'cache-control': 'public, max-age=60' } });
 }
 
-// Temporary: per-query timings (numbers only) to find the slow path.
-app.get('/api/_timing', async (c) => {
-  const out: Record<string, number> = {};
-  const time = async (k: string, f: () => Promise<unknown>) => {
-    const t = Date.now();
-    await f();
-    out[k] = Date.now() - t;
-  };
-  let libs: string[] = [];
-  await time('libs', async () => (libs = await visibleLibraryIds(c.env)));
-  await time('movies', () => c.env.DB.prepare(`SELECT id, title, year, genres, summary, duration_ms, content_rating, audience_rating, thumb_key, added_at, studio FROM plex_items WHERE type = 'movie' AND library_id IN (${inList(libs)})`).bind(...libs).all());
-  await time('shows', () => c.env.DB.prepare(`SELECT id, title FROM plex_items WHERE type = 'show' AND library_id IN (${inList(libs)})`).bind(...libs).all());
-  await time('epCount', () => c.env.DB.prepare(`SELECT COUNT(*) FROM plex_items WHERE type = 'episode'`).all());
-  await time('epStats', () => c.env.DB.prepare(`SELECT se.parent_id AS sid, COUNT(*) AS eps, AVG(e.duration_ms) AS avg_ms, COUNT(DISTINCT e.parent_id) AS seasons, MAX(e.added_at) AS last_added FROM plex_items e JOIN plex_items se ON se.id = e.parent_id WHERE e.type = 'episode' GROUP BY se.parent_id`).all());
-  const n = await c.env.DB.prepare(`SELECT type, COUNT(*) AS n FROM plex_items GROUP BY type`).all();
-  return c.json({ ms: out, counts: n.results });
-});
-
 // ---------- config ----------
 app.get('/api/config', async (c) => {
   return c.json({ appName: c.env.APP_NAME, tmdb: !!c.env.TMDB_API_KEY, machineId: await machineId(c.env) });
@@ -354,11 +336,11 @@ app.get('/api/thumb/:id', async (c) => {
     return c.notFound();
   }
   if (!res.ok) return c.notFound();
-  const out = new Response(res.body, {
-    headers: { 'content-type': res.headers.get('content-type') ?? 'image/jpeg', 'cache-control': 'public, max-age=604800, immutable' },
-  });
+  const bytes = await res.arrayBuffer();
+  const headers = { 'content-type': res.headers.get('content-type') ?? 'image/jpeg', 'cache-control': 'public, max-age=604800, immutable' };
+  const out = new Response(bytes, { headers });
   if (cache) {
-    const put = cache.put(key, out.clone());
+    const put = cache.put(key, new Response(bytes, { headers }));
     try {
       c.executionCtx.waitUntil(put);
     } catch {
