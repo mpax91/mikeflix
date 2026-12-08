@@ -1,0 +1,20 @@
+{
+  "name": "plex-family-api",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p .",
+    "db:migrate:remote": "wrangler d1 migrations apply mikeos-db --remote",
+    "db:local": "wrangler d1 execute mikeos-db --local --file dev/schema.sql && wrangler d1 migrations apply mikeos-db --local && node dev/seed.mjs > dev/seed.sql && wrangler d1 execute mikeos-db --local --file dev/seed.sql"
+  },
+  "dependencies": {
+    "hono": "^5.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.1"
+  },
+  "private": true
+}

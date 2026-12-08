@@ -1,0 +1,214 @@
+import { useEffect, useState } from 'react';
+import { api, plexLink, thumb, type Detail as D, type Episode } from './api';
+import { closeTitle, toast, toggleList, useOpenTitle, useStore } from './store';
+import { Poster, Sheet, fmtMin, useNameGate } from './ui';
+
+export function DetailSheet() {
+  const id = useOpenTitle();
+  return (
+    <Sheet open={!!id} onClose={closeTitle} tall>
+      {id ? <DetailBody key={id} id={id} /> : null}
+    </Sheet>
+  );
+}
+
+function DetailBody({ id }: { id: string }) {
+  const { byId, list, config } = useStore();
+  const base = byId.get(id);
+  const [d, setD] = useState<D | null>(null);
+  const [season, setSeason] = useState<number | null>(null);
+  const [openEp, setOpenEp] = useState<string | null>(null);
+  const [report, setReport] = useState<{ id: string; label: string } | null>(null);
+  const [missing, setMissing] = useState(false);
+
+  useEffect(() => {
+    api
+      .item(id)
+      .then((x) => {
+        setD(x);
+        const first = x.seasons.find((s) => s.n > 0) ?? x.seasons[0];
+        setSeason(first?.n ?? null);
+      })
+      .catch(() => setMissing(true));
+  }, [id]);
+
+  if (missing && !base)
+    return (
+      <div className="empty">
+        <div className="empty__big">🫥</div>
+        <h3>Can't find that one</h3>
+        <button className="btn" onClick={closeTitle}>Close</button>
+      </div>
+    );
+
+  const title = d?.t ?? base?.t ?? '';
+  const k = d?.k ?? base?.k;
+  const genres = d?.g ?? base?.g ?? [];
+  const r = d?.r ?? base?.r;
+  const cr = (d?.cr ?? base?.cr ?? '')?.replace(/^\w+\//, '');
+  const year = d?.y ?? base?.y;
+  const saved = list.includes(id);
+  const cur = d?.seasons.find((s) => s.n === season);
+
+  return (
+    <div className="detail">
+      <div className="detail__top">
+        <Poster id={id} title={title} has={base ? !!base.p : true} w={720} className="detail__backdrop" />
+        <div className="detail__fade" />
+        <button className="detail__close" onClick={closeTitle} aria-label="Close">
+          ✕
+        </button>
+        <div className="detail__head">
+          <Poster id={id} title={title} has={base ? !!base.p : true} w={360} className="detail__poster" />
+          <div>
+            <h2>{title}</h2>
+            <div className="detail__meta">
+              {year ? <span>{year}</span> : null}
+              {k === 'm' && (d?.min ?? base?.min) ? <span>{fmtMin(d?.min ?? base!.min)}</span> : null}
+              {k === 's' && d ? <span>{d.seasons.filter((s) => s.n > 0).length || d.seasons.length} seasons</span> : null}
+              {cr ? <span className="pill">{cr}</span> : null}
+              {r ? <span className="star">★ {r.toFixed(1)}</span> : null}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="detail__actions">
+        <a className="btn btn--primary" href={plexLink(config.machineId, id)} target="_blank" rel="noreferrer">
+          ▶ Watch in Plex
+        </a>
+        <button className={`btn ${saved ? 'btn--on' : ''}`} onClick={() => toggleList(id)}>
+          {saved ? '★ On My List' : '☆ My List'}
+        </button>
+      </div>
+
+      {genres.length ? (
+        <div className="detail__genres">
+          {genres.map((g) => (
+            <span key={g}>{g}</span>
+          ))}
+        </div>
+      ) : null}
+      <p className="detail__summary">{d?.summary ?? base?.s}</p>
+      {d?.st ? <p className="detail__studio">{d.st}</p> : null}
+
+      {k === 's' && d ? (
+        <div className="eps">
+          <div className="eps__tabs">
+            {d.seasons.map((s) => (
+              <button key={s.n} className={`chip ${season === s.n ? 'is-on' : ''}`} onClick={() => setSeason(s.n)}>
+                {s.n === 0 ? 'Specials' : `Season ${s.n}`}
+              </button>
+            ))}
+          </div>
+          {cur?.episodes.map((e) => (
+            <EpisodeRow
+              key={e.id}
+              e={e}
+              open={openEp === e.id}
+              onToggle={() => setOpenEp(openEp === e.id ? null : e.id)}
+              onReport={() => setReport({ id: e.id, label: `${title} · S${season}E${e.n} · ${e.t}` })}
+              href={plexLink(config.machineId, e.id)}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      <button className="reportlink" onClick={() => setReport({ id, label: title })}>
+        ⚑ Something wrong with {k === 's' ? 'this show' : 'this movie'}?
+      </button>
+
+      <ReportSheet target={report} onClose={() => setReport(null)} isEpisode={!!report && report.id !== id} />
+    </div>
+  );
+}
+
+function EpisodeRow({ e, open, onToggle, onReport, href }: { e: Episode; open: boolean; onToggle: () => void; onReport: () => void; href: string }) {
+  return (
+    <div className={`ep ${open ? 'is-open' : ''}`}>
+      <button className="ep__main" onClick={onToggle}>
+        <span className="ep__n">{e.n ?? '•'}</span>
+        <span className="ep__t">
+          {e.t}
+          <small>{e.min ? `${e.min} min` : ''}</small>
+        </span>
+        <span className="ep__chev">{open ? '−' : '+'}</span>
+      </button>
+      {open ? (
+        <div className="ep__more">
+          {e.p ? <img src={thumb(e.id, 360)} alt="" loading="lazy" className="ep__still" onError={(ev) => ((ev.target as HTMLImageElement).style.display = 'none')} /> : null}
+          {e.s ? <p>{e.s}</p> : null}
+          <div className="ep__btns">
+            <a className="btn btn--sm btn--primary" href={href} target="_blank" rel="noreferrer">
+              ▶ Play
+            </a>
+            <button className="btn btn--sm" onClick={onReport}>
+              ⚑ Report a problem
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const CATS: { id: string; icon: string; label: string; ep?: boolean }[] = [
+  { id: 'wrong_episode', icon: '🔀', label: "Wrong episode / doesn't match", ep: true },
+  { id: 'quality', icon: '📺', label: 'Video quality is bad' },
+  { id: 'audio_sync', icon: '👄', label: 'Audio out of sync' },
+  { id: 'audio', icon: '🔇', label: 'Audio missing or wrong language' },
+  { id: 'subtitles', icon: '💬', label: 'Subtitles missing or wrong' },
+  { id: 'wont_play', icon: '⏳', label: "Won't play / keeps buffering" },
+  { id: 'wrong_info', icon: '🏷️', label: 'Wrong title, poster or info' },
+  { id: 'other', icon: '🤷', label: 'Something else' },
+];
+
+export function ReportSheet({ target, onClose, isEpisode }: { target: { id: string; label: string } | null; onClose: () => void; isEpisode: boolean }) {
+  const [cat, setCat] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [ask, gate] = useNameGate();
+  useEffect(() => {
+    setCat(null);
+    setNote('');
+  }, [target?.id]);
+
+  const send = () =>
+    ask(async (name) => {
+      if (!target || !cat) return;
+      setBusy(true);
+      try {
+        await api.report({ itemId: target.id, category: cat, note, name });
+        toast('Thanks! Mike got the report 🛠️');
+        onClose();
+      } catch (e) {
+        toast((e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+  return (
+    <>
+      <Sheet open={!!target} onClose={onClose}>
+        <div className="report">
+          <h3>What's wrong?</h3>
+          <p className="report__target">{target?.label}</p>
+          <div className="report__cats">
+            {CATS.filter((c) => !c.ep || isEpisode).map((c) => (
+              <button key={c.id} className={`report__cat ${cat === c.id ? 'is-on' : ''}`} onClick={() => setCat(c.id)}>
+                <span>{c.icon}</span>
+                {c.label}
+              </button>
+            ))}
+          </div>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything else? (optional, e.g. “starts at the wrong spot”, “Spanish audio”)" maxLength={600} rows={3} />
+          <button className="btn btn--primary btn--block" disabled={!cat || busy} onClick={send}>
+            {busy ? 'Sending…' : 'Send to Mike'}
+          </button>
+        </div>
+      </Sheet>
+      {gate}
+    </>
+  );
+}

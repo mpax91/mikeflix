@@ -1,0 +1,39 @@
+name = "plex-family-api"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+# Same D1 database MikeOS uses. This Worker only READS the Plex mirror
+# (plex_libraries / plex_items, kept fresh by MikeOS's nightly sync) and
+# writes to its own fam_* tables. It never touches any other MikeOS table.
+[[d1_databases]]
+binding = "DB"
+database_name = "mikeos-db"
+database_id = "d2a93367-a474-4b41-aa2d-a688400e4fb2"
+migrations_dir = "migrations"
+# Separate bookkeeping table so these migrations never mix with MikeOS's.
+migrations_table = "fam_migrations"
+
+[triggers]
+# 10:15 UTC: after MikeOS's 9:00 Plex sync. Marks requests whose title
+# has shown up in the library as "added".
+crons = ["15 10 * * *"]
+
+[vars]
+APP_NAME = "Mikeflix"
+# Exact origin(s) of the Pages site, comma-separated.
+ALLOWED_ORIGINS = "https://plex-family.pages.dev,http://localhost:5173"
+# Plex library section titles or ids to keep out of the app (comma-separated),
+# e.g. "Home Videos,Workouts". Only movie and TV libraries are ever shown.
+HIDDEN_LIBRARIES = ""
+# Where request + problem emails go, and the verified Resend sender.
+NOTIFY_EMAIL = ""
+FROM_EMAIL = "Mikeflix <onboarding@resend.dev>"
+# The app's public URL (used for links in emails).
+APP_URL = "https://plex-family.pages.dev"
+
+# Secrets (wrangler secret put …):
+#   PLEX_SERVER_URL  same value as mikeos-api
+#   PLEX_TOKEN       same value as mikeos-api
+#   RESEND_API_KEY   from resend.com
+#   ADMIN_KEY        any long random string; unlocks the manage view
+#   TMDB_API_KEY     optional; enables poster search when requesting
