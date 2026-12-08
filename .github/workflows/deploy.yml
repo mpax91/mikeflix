@@ -49,24 +49,6 @@ jobs:
             printf '%s' "$val" | npx wrangler secret put "$name"
           done
 
-      # Fills R2 with every poster not stored yet (fast no-op once done).
-      - name: Store posters in R2
-        continue-on-error: true
-        timeout-minutes: 25
-        env:
-          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
-          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
-        run: |
-          [ -z "$ADMIN_KEY" ] && exit 0
-          sleep 10
-          cursor=""
-          for i in $(seq 1 200); do
-            out=$(curl -sf -X POST -H "x-admin-key: $ADMIN_KEY" "$WORKER_URL/api/manage/warm?cursor=$cursor") || { echo "warm call failed"; break; }
-            echo "$out"
-            cursor=$(echo "$out" | python3 -c 'import json,sys; n=json.load(sys.stdin)["next"]; print(n or "")')
-            [ -z "$cursor" ] && break
-          done
-
   deploy-pages:
     runs-on: ubuntu-latest
     needs: deploy-worker
@@ -90,3 +72,25 @@ jobs:
         run: npx --yes wrangler pages project create mikeflix --production-branch=main || true
       - name: Deploy to Cloudflare Pages
         run: npx --yes wrangler pages deploy dist --project-name=mikeflix --branch=main
+
+  warm-posters:
+    runs-on: ubuntu-latest
+    needs: deploy-worker
+    steps:
+      # Fills R2 with every poster not stored yet (fast no-op once done).
+      - name: Store posters in R2
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+          WORKER_URL: ${{ needs.deploy-worker.outputs.worker_url }}
+        run: |
+          [ -z "$ADMIN_KEY" ] && exit 0
+          sleep 10
+          cursor=""
+          for i in $(seq 1 200); do
+            out=$(curl -sf -X POST -H "x-admin-key: $ADMIN_KEY" "$WORKER_URL/api/manage/warm?cursor=$cursor") || { echo "warm call failed"; break; }
+            echo "$out"
+            cursor=$(echo "$out" | python3 -c 'import json,sys; n=json.load(sys.stdin)["next"]; print(n or "")')
+            [ -z "$cursor" ] && break
+          done
