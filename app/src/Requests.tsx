@@ -50,7 +50,7 @@ export function Requests() {
     <div className="page page--requests">
       <header className="pagehead">
         <h1>Wishlist</h1>
-        <p>Can't find it on MikeFlix? Ask for it. Mike gets an email, and it shows up here when it's added.</p>
+        <p>Can't find it on MikeFlix? Ask for it. It lands on Mike's to-do list, and shows up here when it's added.</p>
         <button className="btn btn--primary btn--lg btn--block" onClick={() => setComposer('')}>
           ＋ Request a movie or show
         </button>
@@ -186,7 +186,7 @@ function Composer({ initial, onClose, onDone, ask }: { initial: string | null; o
           <div className="composer__done">
             <div className="empty__big">{done.merged ? '👍' : '📬'}</div>
             <h3>{done.merged ? 'Someone beat you to it!' : 'Request sent!'}</h3>
-            <p>{done.merged ? `${done.title} was already on the list. Your +1 bumps it up.` : `Mike's been emailed about ${done.title}. Check back here, it'll say “Arrived” when it's ready.`}</p>
+            <p>{done.merged ? `${done.title} was already on the list. Your +1 bumps it up.` : `${done.title} is on Mike's to-do list. Check back here, it'll say “Arrived” when it's ready.`}</p>
             <button className="btn btn--primary btn--block" onClick={onClose}>
               Done
             </button>

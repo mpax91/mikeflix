@@ -106,6 +106,45 @@ async function sendEmail(env: Env, subject: string, html: string): Promise<void>
   }
 }
 
+// ---------- MikeOS tasks ----------
+/** Drop a task into MikeOS's task list (same database). Best-effort: if the
+ * MikeOS schema ever changes, the request still saves and this just no-ops. */
+async function addMikeOSTask(env: Env, title: string, description: string): Promise<string | null> {
+  try {
+    const id = uid();
+    const ts = now();
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const pos = await env.DB.prepare(`SELECT COALESCE(MAX(position), -1) + 1 AS n FROM entities WHERE parent_id IS NULL AND type = 'task'`).first<{ n: number }>();
+    await env.DB.prepare(
+      `INSERT INTO entities (id, type, title, content, parent_id, is_top_level, status, position, due_date, last_touched, created_at, updated_at, search_text, realm)
+       VALUES (?, 'task', ?, ?, NULL, 1, 'open', ?, ?, ?, ?, ?, ?, 'personal')`,
+    )
+      .bind(id, title, JSON.stringify({ description }), pos?.n ?? 0, today, ts, ts, ts, title)
+      .run();
+    return id;
+  } catch (e) {
+    console.log('MikeOS task not created', String(e));
+    return null;
+  }
+}
+
+/** Mark a MikeOS task done (if it's still open) and log the completion. */
+async function completeMikeOSTask(env: Env, taskId: string | null | undefined) {
+  if (!taskId) return;
+  try {
+    const t = await env.DB.prepare(`SELECT title, status FROM entities WHERE id = ? AND type = 'task'`).bind(taskId).first<{ title: string; status: string }>();
+    if (!t || t.status === 'done') return;
+    const ts = now();
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE entities SET status = 'done', updated_at = ? WHERE id = ?`).bind(ts, taskId),
+      env.DB.prepare('INSERT INTO task_completions (id, entity_id, title, completed_at, completed_date) VALUES (?, ?, ?, ?, ?)').bind(uid(), taskId, t.title, ts, today),
+    ]);
+  } catch (e) {
+    console.log('MikeOS task not completed', String(e));
+  }
+}
+
 let machineIdCache: string | null = null;
 async function machineId(env: Env): Promise<string | null> {
   if (machineIdCache) return machineIdCache;
@@ -777,6 +816,16 @@ app.post('/api/requests', async (c) => {
     .run();
   const label = `${title}${year ? ` (${year})` : ''}`;
   c.executionCtx.waitUntil(
+    (async () => {
+      const taskId = await addMikeOSTask(
+        c.env,
+        `🍿 MikeFlix request: ${label} (from ${name})`,
+        [`${name} asked for ${label}${type !== 'unknown' ? ` (${type})` : ''} on MikeFlix.`, note ? `Note: “${note}”` : '', `Closes itself when it shows up in Plex. Manage: ${c.env.APP_URL}/#/manage`].filter(Boolean).join('\n'),
+      );
+      if (taskId) await c.env.DB.prepare('UPDATE fam_requests SET mikeos_task_id = ? WHERE id = ?').bind(taskId, id).run();
+    })(),
+  );
+  c.executionCtx.waitUntil(
     sendEmail(
       c.env,
       `🍿 ${name} requested ${label}`,
@@ -841,6 +890,16 @@ app.post('/api/reports', async (c) => {
     .bind(id, now(), itemId, label, category, note, name, ipHash)
     .run();
   c.executionCtx.waitUntil(
+    (async () => {
+      const taskId = await addMikeOSTask(
+        c.env,
+        `🛠️ MikeFlix problem: ${label} · ${CATEGORIES[category]} (from ${name})`,
+        [`${name} reported “${CATEGORIES[category]}” on ${label}.`, note ? `Note: “${note}”` : '', item.file_path ? `File: ${item.file_path}` : '', `Manage: ${c.env.APP_URL}/#/manage`].filter(Boolean).join('\n'),
+      );
+      if (taskId) await c.env.DB.prepare('UPDATE fam_reports SET mikeos_task_id = ? WHERE id = ?').bind(taskId, id).run();
+    })(),
+  );
+  c.executionCtx.waitUntil(
     sendEmail(
       c.env,
       `🛠️ ${name} reported: ${label}`,
@@ -880,6 +939,10 @@ app.patch('/api/manage/requests/:id', async (c) => {
   await c.env.DB.prepare(`UPDATE fam_requests SET status = ?, status_note = ?, updated_at = ? WHERE id = ?`)
     .bind(status, clean(b.note, 200) || null, now(), c.req.param('id'))
     .run();
+  if (status === 'added' || status === 'declined') {
+    const r = await c.env.DB.prepare('SELECT mikeos_task_id FROM fam_requests WHERE id = ?').bind(c.req.param('id')).first<{ mikeos_task_id: string | null }>();
+    await completeMikeOSTask(c.env, r?.mikeos_task_id);
+  }
   return c.json({ ok: true });
 });
 
@@ -889,6 +952,10 @@ app.patch('/api/manage/reports/:id', async (c) => {
   const status = String(b.status);
   if (!['open', 'fixed', 'wont_fix'].includes(status)) return c.json({ error: 'bad status' }, 400);
   await c.env.DB.prepare(`UPDATE fam_reports SET status = ?, resolved_at = ? WHERE id = ?`).bind(status, status === 'open' ? null : now(), c.req.param('id')).run();
+  if (status !== 'open') {
+    const r = await c.env.DB.prepare('SELECT mikeos_task_id FROM fam_reports WHERE id = ?').bind(c.req.param('id')).first<{ mikeos_task_id: string | null }>();
+    await completeMikeOSTask(c.env, r?.mikeos_task_id);
+  }
   return c.json({ ok: true });
 });
 
@@ -904,11 +971,12 @@ function norm(s: string): string {
 }
 
 export async function markArrivals(env: Env): Promise<number> {
-  const { results: open } = await env.DB.prepare(`SELECT id, title, year, media_type FROM fam_requests WHERE status IN ('requested','working')`).all<{
+  const { results: open } = await env.DB.prepare(`SELECT id, title, year, media_type, mikeos_task_id FROM fam_requests WHERE status IN ('requested','working')`).all<{
     id: string;
     title: string;
     year: number | null;
     media_type: string;
+    mikeos_task_id: string | null;
   }>();
   if (!open?.length) return 0;
   const libs = await visibleLibraryIds(env);
@@ -927,6 +995,7 @@ export async function markArrivals(env: Env): Promise<number> {
     const match = hits.find((h) => (!r.year || !h.year || Math.abs(h.year - r.year) <= 1) && (r.media_type === 'unknown' || h.type === r.media_type));
     if (match) {
       await env.DB.prepare(`UPDATE fam_requests SET status = 'added', added_item_id = ?, updated_at = ? WHERE id = ?`).bind(match.id, now(), r.id).run();
+      await completeMikeOSTask(env, r.mikeos_task_id);
       n++;
     }
   }
