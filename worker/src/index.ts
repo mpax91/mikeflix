@@ -126,20 +126,39 @@ async function machineId(env: Env): Promise<string | null> {
   }
 }
 
+/** Edge cache with stale-while-revalidate: anything cached is served
+ * instantly; once it is older than `ttl` seconds it is rebuilt in the
+ * background, so nobody waits on the slow path after the first build. */
 async function edgeCached(c: { req: { url: string }; executionCtx: { waitUntil(p: Promise<unknown>): void } }, ttl: number, make: () => Promise<Response>): Promise<Response> {
   const cache = (globalThis as unknown as { caches?: { default: Cache } }).caches?.default;
   const key = new Request(c.req.url, { method: 'GET' });
-  const hit = cache ? await cache.match(key) : undefined;
-  if (hit) return new Response(hit.body, hit);
-  const res = await make();
-  if (res.ok && cache) {
+  const store = async (res: Response) => {
+    if (!res.ok || !cache) return;
     const copy = new Response(res.clone().body, res);
-    copy.headers.set('cache-control', `public, max-age=${ttl}`);
-    try {
-      c.executionCtx.waitUntil(cache.put(key, copy));
-    } catch {
-      await cache.put(key, copy);
+    copy.headers.set('cache-control', 'public, max-age=604800');
+    copy.headers.set('x-built-at', String(Date.now()));
+    await cache.put(key, copy);
+  };
+  const hit = cache ? await cache.match(key) : undefined;
+  if (hit) {
+    const age = (Date.now() - Number(hit.headers.get('x-built-at') ?? 0)) / 1000;
+    if (age > ttl) {
+      const refresh = make().then(store).catch(() => {});
+      try {
+        c.executionCtx.waitUntil(refresh);
+      } catch {
+        /* local dev */
+      }
     }
+    const out = new Response(hit.body, hit);
+    out.headers.set('cache-control', 'public, max-age=60');
+    return out;
+  }
+  const res = await make();
+  try {
+    c.executionCtx.waitUntil(store(res.clone()));
+  } catch {
+    await store(res.clone());
   }
   return res;
 }
@@ -155,22 +174,35 @@ app.get('/api/config', async (c) => {
 app.get('/api/catalog', (c) =>
   edgeCached(c, 1200, async () => {
     const libs = await visibleLibraryIds(c.env);
-    const [movies, shows] = await c.env.DB.batch([
+    // Shows and their episode stats are fetched separately and merged here:
+    // one pass over episodes (type index + primary-key join) instead of a
+    // three-way join per show, which was far too slow on a big library.
+    const [movies, showRows, epStats] = await c.env.DB.batch([
       c.env.DB.prepare(
         `SELECT id, title, year, genres, summary, duration_ms, content_rating, audience_rating, thumb_key, added_at, studio
          FROM plex_items WHERE type = 'movie' AND library_id IN (${inList(libs)})`,
       ).bind(...libs),
       c.env.DB.prepare(
-        `SELECT s.id, s.title, s.year, s.genres, s.summary, s.content_rating, s.audience_rating, s.thumb_key, s.studio,
-                COUNT(e.id) AS eps, AVG(e.duration_ms) AS avg_ms, COUNT(DISTINCT se.id) AS seasons,
-                MAX(COALESCE(e.added_at, s.added_at)) AS added_at
-         FROM plex_items s
-         LEFT JOIN plex_items se ON se.parent_id = s.id AND se.type = 'season'
-         LEFT JOIN plex_items e ON e.parent_id = se.id AND e.type = 'episode'
-         WHERE s.type = 'show' AND s.library_id IN (${inList(libs)})
-         GROUP BY s.id`,
+        `SELECT id, title, year, genres, summary, content_rating, audience_rating, thumb_key, studio, added_at
+         FROM plex_items WHERE type = 'show' AND library_id IN (${inList(libs)})`,
       ).bind(...libs),
+      c.env.DB.prepare(
+        `SELECT se.parent_id AS sid, COUNT(*) AS eps, AVG(e.duration_ms) AS avg_ms,
+                COUNT(DISTINCT e.parent_id) AS seasons, MAX(e.added_at) AS last_added
+         FROM plex_items e JOIN plex_items se ON se.id = e.parent_id
+         WHERE e.type = 'episode'
+         GROUP BY se.parent_id`,
+      ),
     ]);
+    const stats = new Map<string, Record<string, unknown>>();
+    for (const r of (epStats.results ?? []) as Record<string, unknown>[]) stats.set(String(r.sid), r);
+    const shows = {
+      results: ((showRows.results ?? []) as Record<string, unknown>[]).map((sh) => {
+        const st = stats.get(String(sh.id)) ?? {};
+        const last = String(st.last_added ?? '');
+        return { ...sh, eps: st.eps ?? 0, avg_ms: st.avg_ms ?? 0, seasons: st.seasons ?? 0, added_at: last > String(sh.added_at ?? '') ? last : sh.added_at };
+      }),
+    };
     type Row = Record<string, unknown>;
     const short = (s: unknown) => {
       const t = String(s ?? '').replace(/\s+/g, ' ').trim();
