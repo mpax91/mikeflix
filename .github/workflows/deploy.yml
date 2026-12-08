@@ -77,6 +77,22 @@ jobs:
     runs-on: ubuntu-latest
     needs: deploy-worker
     steps:
+      # Fills cast/crew/ratings for titles that don't have them yet.
+      - name: Sync cast, crew and ratings
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+          WORKER_URL: ${{ needs.deploy-worker.outputs.worker_url }}
+        run: |
+          [ -z "$ADMIN_KEY" ] && exit 0
+          sleep 10
+          for i in $(seq 1 30); do
+            out=$(curl -sf -X POST -H "x-admin-key: $ADMIN_KEY" "$WORKER_URL/api/manage/enrich") || { echo "enrich call failed"; break; }
+            echo "$out"
+            left=$(echo "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(0 if d["done"]==0 else d["remaining"])')
+            [ "$left" = "0" ] && break
+          done
       # Fills R2 with every poster not stored yet (fast no-op once done).
       - name: Store posters in R2
         continue-on-error: true

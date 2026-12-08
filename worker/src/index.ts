@@ -34,7 +34,7 @@ app.use('*', async (c, next) => {
     return new Response(null, {
       status: 204,
       headers: ok
-        ? { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS', 'access-control-allow-headers': 'content-type,x-admin-key', 'access-control-max-age': '86400' }
+        ? { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS', 'access-control-allow-headers': 'content-type,x-admin-key,x-plex-user-token', 'access-control-max-age': '86400' }
         : {},
     });
   }
@@ -183,12 +183,16 @@ app.get('/api/catalog', (c) =>
     // three-way join per show, which was far too slow on a big library.
     const [movies, showRows, epStats] = await c.env.DB.batch([
       c.env.DB.prepare(
-        `SELECT id, title, year, genres, summary, duration_ms, content_rating, audience_rating, thumb_key, added_at, studio
-         FROM plex_items WHERE type = 'movie' AND library_id IN (${inList(libs)})`,
+        `SELECT p.id, p.title, p.year, p.genres, p.summary, p.duration_ms, p.content_rating, p.audience_rating, p.thumb_key, p.added_at, p.studio,
+                m.cast_json, m.directors, m.collections, m.imdb_rating, m.rt_critic, m.rt_audience
+         FROM plex_items p LEFT JOIN fam_meta m ON m.id = p.id
+         WHERE p.type = 'movie' AND p.library_id IN (${inList(libs)})`,
       ).bind(...libs),
       c.env.DB.prepare(
-        `SELECT id, title, year, genres, summary, content_rating, audience_rating, thumb_key, studio, added_at
-         FROM plex_items WHERE type = 'show' AND library_id IN (${inList(libs)})`,
+        `SELECT p.id, p.title, p.year, p.genres, p.summary, p.content_rating, p.audience_rating, p.thumb_key, p.studio, p.added_at,
+                m.cast_json, m.directors, m.collections, m.imdb_rating, m.rt_critic, m.rt_audience
+         FROM plex_items p LEFT JOIN fam_meta m ON m.id = p.id
+         WHERE p.type = 'show' AND p.library_id IN (${inList(libs)})`,
       ).bind(...libs),
       c.env.DB.prepare(
         `SELECT se.parent_id AS sid, COUNT(*) AS eps, AVG(e.duration_ms) AS avg_ms,
@@ -208,6 +212,22 @@ app.get('/api/catalog', (c) =>
       }),
     };
     type Row = Record<string, unknown>;
+    const extra = (r: Row) => {
+      let cast: { n: string }[] = [];
+      try {
+        cast = JSON.parse(String(r.cast_json ?? '[]'));
+      } catch {
+        /* ignore */
+      }
+      const o: Record<string, unknown> = {};
+      if (cast.length) o.c = cast.slice(0, 10).map((x) => x.n);
+      if (r.directors) o.d = String(r.directors).split(',').filter(Boolean);
+      if (r.collections) o.col = String(r.collections).split(',').filter(Boolean);
+      if (r.imdb_rating != null) o.ir = r.imdb_rating;
+      if (r.rt_critic != null) o.rc = r.rt_critic;
+      if (r.rt_audience != null) o.ra = r.rt_audience;
+      return o;
+    };
     const short = (s: unknown) => {
       const t = String(s ?? '').replace(/\s+/g, ' ').trim();
       return t.length > 260 ? t.slice(0, 250).replace(/\s\S*$/, '') + '…' : t;
@@ -226,6 +246,7 @@ app.get('/api/catalog', (c) =>
         a: m.added_at,
         p: m.thumb_key ? 1 : 0,
         st: m.studio,
+        ...extra(m),
       })),
       ...((shows.results ?? []) as Row[]).map((s) => ({
         id: s.id,
@@ -242,6 +263,7 @@ app.get('/api/catalog', (c) =>
         a: s.added_at,
         p: s.thumb_key ? 1 : 0,
         st: s.studio,
+        ...extra(s),
       })),
     ];
     return c.json({ generatedAt: now(), items });
@@ -284,7 +306,21 @@ app.get('/api/item/:id', async (c) => {
     }
     seasons = [...by.entries()].sort((a, b) => (a[0] === 0 ? 999 : a[0]) - (b[0] === 0 ? 999 : b[0])).map(([n, episodes]) => ({ n, episodes }));
   }
+  const meta = await c.env.DB.prepare('SELECT * FROM fam_meta WHERE id = ?').bind(id).first<Record<string, unknown>>();
+  let cast: unknown[] = [];
+  try {
+    cast = JSON.parse(String(meta?.cast_json ?? '[]'));
+  } catch {
+    /* ignore */
+  }
   return c.json({
+    cast,
+    directors: String(meta?.directors ?? '').split(',').filter(Boolean),
+    writers: String(meta?.writers ?? '').split(',').filter(Boolean),
+    collections: String(meta?.collections ?? '').split(',').filter(Boolean),
+    ir: meta?.imdb_rating ?? null,
+    rc: meta?.rt_critic ?? null,
+    ra: meta?.rt_audience ?? null,
     id: item.id,
     k: item.type === 'movie' ? 'm' : 's',
     t: item.title,
@@ -413,6 +449,190 @@ app.get('/api/poster-count', async (c) => {
 app.post('/api/manage/warm', async (c) => {
   if (!isAdmin(c)) return c.json({ error: 'nope' }, 401);
   return c.json(await warmPosters(c.env, c.req.query('cursor') ?? '', 60));
+});
+
+// ---------- Plex server helpers ----------
+async function plexGet(env: Env, path: string, token = env.PLEX_TOKEN, timeout = 20000): Promise<Record<string, any> | null> {
+  if (!env.PLEX_SERVER_URL || !token) return null;
+  const u = new URL(path, env.PLEX_SERVER_URL.replace(/\/$/, '') + '/');
+  u.searchParams.set('X-Plex-Token', token);
+  try {
+    const res = await fetch(u.toString(), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeout) });
+    if (!res.ok) return null;
+    return (await res.json()) as Record<string, any>;
+  } catch {
+    return null;
+  }
+}
+
+const tags = (arr: unknown, max = 99) =>
+  Array.isArray(arr) ? (arr as { tag?: string }[]).map((t) => String(t.tag ?? '').replace(/,/g, ' ').trim()).filter(Boolean).slice(0, max) : [];
+
+/** Pull cast/crew/ratings for up to `limit` titles that have no fam_meta row
+ * yet (or whose poster/metadata changed), 40 ids per Plex request. */
+export async function enrich(env: Env, limit: number): Promise<{ done: number; remaining: number }> {
+  const libs = await visibleLibraryIds(env);
+  const { results } = await env.DB.prepare(
+    `SELECT p.id, p.thumb_key FROM plex_items p LEFT JOIN fam_meta m ON m.id = p.id
+     WHERE p.type IN ('movie','show') AND p.library_id IN (${inList(libs)})
+       AND (m.id IS NULL OR COALESCE(m.thumb_key,'') != COALESCE(p.thumb_key,''))
+     ORDER BY p.added_at DESC LIMIT ?`,
+  )
+    .bind(...libs, limit)
+    .all<{ id: string; thumb_key: string | null }>();
+  const rows = results ?? [];
+  let done = 0;
+  for (let i = 0; i < rows.length; i += 40) {
+    const chunk = rows.slice(i, i + 40);
+    const j = await plexGet(env, `/library/metadata/${chunk.map((r) => r.id).join(',')}`, env.PLEX_TOKEN, 30000);
+    const md: any[] = j?.MediaContainer?.Metadata ?? [];
+    if (!md.length) continue;
+    const byId = new Map(md.map((m) => [String(m.ratingKey), m]));
+    const stmts: D1PreparedStatement[] = [];
+    for (const r of chunk) {
+      const m = byId.get(r.id);
+      if (!m) continue;
+      const cast = (Array.isArray(m.Role) ? m.Role : []).slice(0, 15).map((x: any) => ({ n: String(x.tag ?? ''), r: x.role ? String(x.role) : undefined })).filter((x: any) => x.n);
+      let imdb: number | null = null;
+      let rtc: number | null = null;
+      let rta: number | null = null;
+      let tmdb: number | null = null;
+      for (const rt of Array.isArray(m.Rating) ? m.Rating : []) {
+        const img = String(rt.image ?? '');
+        const v = Number(rt.value);
+        if (!Number.isFinite(v)) continue;
+        if (img.startsWith('imdb://')) imdb = v;
+        else if (img.startsWith('rottentomatoes://') && rt.type === 'critic') rtc = Math.round(v * 10);
+        else if (img.startsWith('rottentomatoes://') && rt.type === 'audience') rta = Math.round(v * 10);
+        else if (img.startsWith('themoviedb://')) tmdb = v;
+      }
+      // Older Plex agents only expose the top-level fields.
+      if (imdb == null && String(m.audienceRatingImage ?? '').startsWith('imdb://') && m.audienceRating != null) imdb = Number(m.audienceRating);
+      if (rtc == null && String(m.ratingImage ?? '').startsWith('rottentomatoes://') && m.rating != null) rtc = Math.round(Number(m.rating) * 10);
+      if (rta == null && String(m.audienceRatingImage ?? '').startsWith('rottentomatoes://') && m.audienceRating != null) rta = Math.round(Number(m.audienceRating) * 10);
+      const imdbId = (Array.isArray(m.Guid) ? m.Guid : []).map((g: any) => String(g.id ?? '')).find((g: string) => g.startsWith('imdb://'))?.slice(7) ?? null;
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO fam_meta (id, thumb_key, cast_json, directors, writers, collections, countries, imdb_rating, rt_critic, rt_audience, tmdb_rating, imdb_id, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(id) DO UPDATE SET thumb_key=excluded.thumb_key, cast_json=excluded.cast_json, directors=excluded.directors, writers=excluded.writers,
+             collections=excluded.collections, countries=excluded.countries, imdb_rating=excluded.imdb_rating, rt_critic=excluded.rt_critic,
+             rt_audience=excluded.rt_audience, tmdb_rating=excluded.tmdb_rating, imdb_id=excluded.imdb_id, updated_at=excluded.updated_at`,
+        ).bind(
+          r.id,
+          r.thumb_key,
+          JSON.stringify(cast),
+          tags(m.Director, 4).join(','),
+          tags(m.Writer, 4).join(','),
+          tags(m.Collection, 8).join(','),
+          tags(m.Country, 4).join(','),
+          imdb,
+          rtc,
+          rta,
+          tmdb,
+          imdbId,
+          now(),
+        ),
+      );
+      done++;
+    }
+    if (stmts.length) await env.DB.batch(stmts);
+  }
+  const left = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM plex_items p LEFT JOIN fam_meta m ON m.id = p.id
+     WHERE p.type IN ('movie','show') AND p.library_id IN (${inList(libs)}) AND (m.id IS NULL OR COALESCE(m.thumb_key,'') != COALESCE(p.thumb_key,''))`,
+  )
+    .bind(...libs)
+    .first<{ n: number }>();
+  return { done, remaining: left?.n ?? 0 };
+}
+
+app.post('/api/manage/enrich', async (c) => {
+  if (!isAdmin(c)) return c.json({ error: 'nope' }, 401);
+  return c.json(await enrich(c.env, 400));
+});
+
+/** What other people are playing on the server. The owner's own plays
+ * (account 1) are left out entirely, so Mike's viewing never shows up. */
+app.get('/api/trending', (c) =>
+  edgeCached(c, 3600, async () => {
+    const since = Math.floor(Date.now() / 1000) - 30 * 86400;
+    const j = await plexGet(c.env, `/status/sessions/history/all?sort=viewedAt:desc&viewedAt>=${since}&X-Plex-Container-Start=0&X-Plex-Container-Size=5000`, c.env.PLEX_TOKEN, 25000);
+    const rows: any[] = j?.MediaContainer?.Metadata ?? [];
+    const score = new Map<string, { plays: number; people: Set<string> }>();
+    for (const r of rows) {
+      const acct = String(r.accountID ?? '');
+      if (!acct || acct === '1') continue;
+      const id = r.type === 'episode' ? String(r.grandparentRatingKey ?? '') : String(r.ratingKey ?? '');
+      if (!id) continue;
+      const e = score.get(id) ?? { plays: 0, people: new Set<string>() };
+      e.plays++;
+      e.people.add(acct);
+      score.set(id, e);
+    }
+    // Rank by how many different people watched, then by plays.
+    const ranked = [...score.entries()]
+      .sort((a, b) => b[1].people.size - a[1].people.size || b[1].plays - a[1].plays)
+      .slice(0, 20)
+      .map(([id, e]) => ({ id, people: e.people.size }));
+    return c.json({ ok: !!j, items: ranked });
+  }),
+);
+
+// ---------- signed-in viewers (optional "Sign in with Plex") ----------
+/** Turn a viewer's plex.tv token into the token this server accepts for
+ * them. The viewer's token is never stored; it's used for this request only. */
+async function viewerServerToken(env: Env, userToken: string): Promise<string | null> {
+  const mid = await machineId(env);
+  try {
+    const res = await fetch('https://clients.plex.tv/api/v2/resources?includeHttps=1', {
+      headers: { accept: 'application/json', 'X-Plex-Token': userToken, 'X-Plex-Client-Identifier': 'mikeflix-api', 'X-Plex-Product': 'MikeFlix' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const list = (await res.json()) as { clientIdentifier: string; accessToken?: string; provides: string }[];
+    const srv = list.find((r) => r.clientIdentifier === mid);
+    return srv?.accessToken ?? null;
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/me', async (c) => {
+  const ut = c.req.header('x-plex-user-token');
+  if (!ut) return c.json({ error: 'not signed in' }, 401);
+  const tok = await viewerServerToken(c.env, ut);
+  if (!tok) return c.json({ hasAccess: false });
+  const libs = await visibleLibraryIds(c.env);
+  const watched: Record<string, 1 | number> = {}; // movie id → 1; show id → fraction watched
+  let minutes = 0;
+  let titles = 0;
+  await Promise.all(
+    libs.map(async (sec) => {
+      const j = await plexGet(c.env, `/library/sections/${sec}/all?includeGuids=0`, tok, 25000);
+      for (const m of (j?.MediaContainer?.Metadata ?? []) as any[]) {
+        if (m.type === 'movie' && Number(m.viewCount) > 0) {
+          watched[m.ratingKey] = 1;
+          minutes += Math.round(Number(m.duration ?? 0) / 60000) * Math.min(3, Number(m.viewCount));
+          titles++;
+        } else if (m.type === 'show' && Number(m.viewedLeafCount) > 0) {
+          const frac = Number(m.viewedLeafCount) / Math.max(1, Number(m.leafCount));
+          watched[m.ratingKey] = Math.round(frac * 100) / 100;
+          minutes += Number(m.viewedLeafCount) * Math.round(Number(m.duration ?? 0) / 60000);
+          titles++;
+        }
+      }
+    }),
+  );
+  const deck = await plexGet(c.env, '/library/onDeck', tok);
+  const cont = ((deck?.MediaContainer?.Metadata ?? []) as any[])
+    .map((m) => ({
+      id: String(m.type === 'episode' ? m.grandparentRatingKey : m.ratingKey),
+      ep: m.type === 'episode' ? { id: String(m.ratingKey), s: m.parentIndex, e: m.index, t: m.title } : null,
+      pct: m.viewOffset && m.duration ? Math.round((Number(m.viewOffset) / Number(m.duration)) * 100) : 0,
+    }))
+    .slice(0, 20);
+  return c.json({ hasAccess: true, watched, continue: cont, stats: { minutes, titles } });
 });
 
 // ---------- TMDB lookup (optional) ----------
@@ -703,6 +923,6 @@ export default {
   fetch: app.fetch,
   async scheduled(e: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     if (e.cron === '15 10 * * *') ctx.waitUntil(markArrivals(env));
-    else ctx.waitUntil(warmNewest(env));
+    else ctx.waitUntil(Promise.all([warmNewest(env), enrich(env, 400)]));
   },
 };
