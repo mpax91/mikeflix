@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, plexLink, thumb, type Detail as D, type Episode } from './api';
+import { api, local, plexLink, thumb, type Detail as D, type Episode } from './api';
+import { startSignIn } from './plexauth';
 import { closeTitle, go, toast, toggleList, useOpenTitle, useStore } from './store';
 import { Poster, Sheet, fmtMin, useNameGate } from './ui';
 
@@ -13,7 +14,8 @@ export function DetailSheet() {
 }
 
 function DetailBody({ id }: { id: string }) {
-  const { byId, list, config, me } = useStore();
+  const { byId, list, config, me, plex } = useStore();
+  const [pitch, setPitch] = useState(false);
   const base = byId.get(id);
   const [d, setD] = useState<D | null>(null);
   const [season, setSeason] = useState<number | null>(null);
@@ -53,7 +55,7 @@ function DetailBody({ id }: { id: string }) {
   return (
     <div className="detail">
       <div className="detail__top">
-        <Poster id={id} title={title} has={base ? !!base.p : true} w={720} className="detail__backdrop" />
+        <Poster id={id} title={title} has={base ? !!base.p : true} w={360} className="detail__backdrop" />
         <div className="detail__fade" />
         <button className="detail__close" onClick={closeTitle} aria-label="Close">
           ✕
@@ -79,13 +81,20 @@ function DetailBody({ id }: { id: string }) {
       </div>
 
       <div className="detail__actions">
-        <a className="btn btn--primary" href={plexLink(config.machineId, id)} target="_blank" rel="noreferrer">
+        <button
+          className={`btn ${saved ? 'btn--on' : 'btn--primary'}`}
+          onClick={() => {
+            if (plex || saved) toggleList(id);
+            else setPitch(true);
+          }}
+        >
+          {saved ? (plex ? '✓ On your Watchlist' : '✓ Saved') : '＋ Add to Watchlist'}
+        </button>
+        <a className="btn" href={plexLink(config.machineId, id)} target="_blank" rel="noreferrer">
           ▶ Play
         </a>
-        <button className={`btn ${saved ? 'btn--on' : ''}`} onClick={() => toggleList(id)}>
-          {saved ? '★ On My List' : '☆ My List'}
-        </button>
       </div>
+      <WatchlistPitch open={pitch} onClose={() => setPitch(false)} id={id} title={title} />
 
       {genres.length ? (
         <div className="detail__genres">
@@ -127,6 +136,52 @@ function DetailBody({ id }: { id: string }) {
 
       <ReportSheet target={report} onClose={() => setReport(null)} isEpisode={!!report && report.id !== id} />
     </div>
+  );
+}
+
+/** Shown when someone not signed in taps "Add to Watchlist": a gentle
+ * pitch for signing in with Plex, with a no-account fallback. */
+function WatchlistPitch({ open, onClose, id, title }: { open: boolean; onClose: () => void; id: string; title: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Sheet open={open} onClose={onClose}>
+      <div className="pitch">
+        <div className="pitch__icon">＋</div>
+        <h3>Save “{title}” to your Plex Watchlist</h3>
+        <p>Sign in with Plex and it shows up in your Watchlist everywhere: on your TV, your phone, any Plex app. You also get:</p>
+        <ul>
+          <li>✓ Checkmarks on everything you've already watched</li>
+          <li>▶ A Continue Watching row that picks up where you left off</li>
+          <li>🎲 Movie Night picks that skip what you've seen</li>
+        </ul>
+        <button
+          className="btn btn--plex btn--block btn--lg"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            local.set('pendingWatchlist', id);
+            try {
+              await startSignIn();
+            } catch (e) {
+              toast((e as Error).message);
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? 'Opening Plex…' : 'Sign in with Plex'}
+        </button>
+        <button
+          className="btn btn--ghost btn--block"
+          onClick={() => {
+            toggleList(id);
+            onClose();
+          }}
+        >
+          Just save it on this phone
+        </button>
+        <small className="dfine">Free, takes a few seconds. Your watch history stays private.</small>
+      </div>
+    </Sheet>
   );
 }
 

@@ -44,9 +44,16 @@ export async function finishSignIn(): Promise<boolean> {
         const name = user.friendlyName || user.title || user.username || 'Plex user';
         setPlex({ token: pin.authToken, name, thumb: user.thumb ?? null });
         if (!getState().name) setName(name.split(/\s+/)[0]);
-        toast(`Signed in as ${name}`);
+        const pending = local.get<string | null>('pendingWatchlist', null);
+        local.set('pendingWatchlist', null);
+        if (pending) {
+          await api.setWatchlist(pin.authToken, pending, true).catch(() => {});
+          mergeList([pending]);
+          toast(`Signed in as ${name} · saved to your Watchlist`);
+        } else toast(`Signed in as ${name}`);
         refreshMe();
-        history.replaceState(null, '', location.pathname + '#/');
+        history.replaceState(null, '', location.pathname + (pending ? `#/?t=${pending}` : '#/'));
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
         return true;
       }
     } else if (res.status === 404) break;

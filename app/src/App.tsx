@@ -8,7 +8,7 @@ import { Manage } from './Manage';
 import { Pick } from './Pick';
 import { Requests } from './Requests';
 import { Search } from './Search';
-import { getState, go, load, useRoute, useStore } from './store';
+import { getState, go, load, setDrawer, useRoute, useStore } from './store';
 import { Sting, Tile, Toast } from './ui';
 
 function MyList() {
@@ -59,7 +59,8 @@ export function App() {
   const page = route[0] ?? '';
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [page]);
+    setDrawer(false);
+  }, [page, route.join('/')]); // eslint-disable-line react-hooks/exhaustive-deps
   const immersive = page === 'pick';
   // The trailer greets you once a day (never on the manage page).
   const today = new Date().toDateString();

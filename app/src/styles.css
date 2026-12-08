@@ -480,8 +480,10 @@ em.lookup__have { color: var(--mint); }
 .topbar__menu img { width: 100%; height: 100%; object-fit: cover; }
 
 /* ---------- tab bar label for the dice ---------- */
-.tabbar__pick { position: relative; }
-.tabbar__pick em { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 11px; font-weight: 800; color: var(--text); letter-spacing: 0.02em; }
+.tabbar > button.tabbar__pick { width: auto; height: auto; margin-top: -24px; background: none !important; box-shadow: none; display: grid !important; justify-items: center; gap: 3px; padding: 0; }
+.tabbar__pick span { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: var(--grad); box-shadow: 0 10px 26px -6px rgba(226, 27, 35, 0.75), 0 0 0 5px var(--bg); transition: transform 0.2s; }
+.tabbar__pick:active span { transform: scale(0.92) rotate(-10deg); }
+.tabbar__pick em { font-style: normal; font-size: 11px; font-weight: 800; color: var(--text); }
 .tabbar { padding-bottom: calc(10px + var(--safe-b)); }
 
 /* ---------- rows ---------- */
@@ -568,3 +570,10 @@ em.lookup__have { color: var(--mint); }
 .howto__card ol { margin: 8px 0 0; padding-left: 20px; color: #d7d0e6; font-size: 14px; line-height: 1.6; }
 .kbd { display: inline-block; padding: 0 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.15); font-weight: 700; font-size: 13px; }
 .dlink { text-align: left; padding: 8px 0; font-weight: 600; font-size: 15px; }
+
+/* watchlist pitch */
+.pitch { padding: 26px 20px 8px; display: grid; gap: 12px; }
+.pitch__icon { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: #e5a00d; color: #1a1300; font-size: 30px; font-weight: 900; }
+.pitch h3 { font-size: 23px; line-height: 1.15; }
+.pitch p { margin: 0; color: #d7d0e6; line-height: 1.45; }
+.pitch ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 15px; }

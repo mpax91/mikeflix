@@ -82,7 +82,7 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   config: () => j<Config>('/api/config'),
-  catalog: () => j<{ generatedAt: string; items: Item[] }>('/api/catalog'),
+  catalog: () => j<{ generatedAt: string; items: Item[] }>('/api/catalog?v=3'),
   item: (id: string) => j<Detail>(`/api/item/${id}`),
   requests: () => j<Req[]>('/api/requests'),
   request: (b: Record<string, unknown>) => j<Req>('/api/requests', { method: 'POST', body: JSON.stringify(b) }),

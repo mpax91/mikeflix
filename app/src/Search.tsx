@@ -55,8 +55,12 @@ export function Search() {
   const [minImdb, setMinImdb] = useState(0);
   const [fresh, setFresh] = useState(false); // RT critics 90%+
   const [hideWatched, setHideWatched] = useState(false);
-  useEffect(() => local.set('lastq', q), [q]);
-  useEffect(() => window.scrollTo(0, 0), [facet, facetValue]);
+  useEffect(() => {
+    local.set('lastq', q);
+  }, [q]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [facet, facetValue]);
 
   const index = useMemo<Indexed[]>(
     () =>

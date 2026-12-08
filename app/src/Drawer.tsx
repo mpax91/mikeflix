@@ -24,7 +24,9 @@ export function Drawer() {
   const [, force] = useState(0);
   const [busy, setBusy] = useState(false);
   const [nameVal, setNameVal] = useState(name);
-  useEffect(() => setNameVal(name), [name]);
+  useEffect(() => {
+    setNameVal(name);
+  }, [name]);
   useEffect(() => {
     const f = () => force((n) => n + 1);
     installListeners.add(f);
