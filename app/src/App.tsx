@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { local, type Item } from './api';
 import { DetailSheet } from './Detail';
+import { Drawer } from './Drawer';
+import { finishSignIn, refreshMe } from './plexauth';
 import { Home } from './Home';
 import { Manage } from './Manage';
 import { Pick } from './Pick';
 import { Requests } from './Requests';
 import { Search } from './Search';
-import { go, load, useRoute, useStore } from './store';
+import { getState, go, load, useRoute, useStore } from './store';
 import { Sting, Tile, Toast } from './ui';
 
 function MyList() {
@@ -49,6 +51,10 @@ export function App() {
   const route = useRoute();
   useEffect(() => {
     load();
+    finishSignIn().then((did) => {
+      const st = getState();
+      if (!did && st.plex && (!st.me || Date.now() - st.me.at > 10 * 60 * 1000)) refreshMe();
+    });
   }, []);
   const page = route[0] ?? '';
   useEffect(() => {
@@ -73,8 +79,9 @@ export function App() {
       <nav className="tabbar">
         {TABS.map((t) =>
           t.path === 'pick' ? (
-            <button key="pick" className={`tabbar__pick ${page === 'pick' ? 'is-on' : ''}`} onClick={() => (page === 'pick' ? setPickKey(pickKey + 1) : go('pick'))} aria-label="Pick something">
+            <button key="pick" className={`tabbar__pick ${page === 'pick' ? 'is-on' : ''}`} onClick={() => (page === 'pick' ? setPickKey(pickKey + 1) : go('pick'))} aria-label="Movie Night Machine: find a match">
               <span>🎲</span>
+              <em>Match</em>
             </button>
           ) : (
             <button key={t.path} className={page === t.path ? 'is-on' : ''} onClick={() => go(t.path)}>
@@ -87,6 +94,7 @@ export function App() {
         )}
       </nav>
       <DetailSheet />
+      <Drawer />
       {intro ? (
         <Sting
           gate

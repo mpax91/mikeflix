@@ -11,6 +11,23 @@ interface State {
   name: string;
   list: string[];
   toast: string | null;
+  plex: PlexUser | null;
+  me: Me | null;
+  trending: string[];
+  drawer: boolean;
+}
+
+export interface PlexUser {
+  token: string;
+  name: string;
+  thumb: string | null;
+}
+export interface Me {
+  watched: Record<string, number>; // id → 1 (movie) or fraction (show)
+  cont: { id: string; ep: { id: string; s: number; e: number; t: string } | null; pct: number }[];
+  stats: { minutes: number; titles: number };
+  at: number;
+  noAccess?: boolean;
 }
 
 let state: State = {
@@ -21,6 +38,10 @@ let state: State = {
   name: local.get('name', ''),
   list: local.get<string[]>('list', []),
   toast: null,
+  plex: local.get<PlexUser | null>('plex', null),
+  me: local.get<Me | null>('me', null),
+  trending: [],
+  drawer: false,
 };
 const subs = new Set<() => void>();
 function set(p: Partial<State>) {
@@ -43,6 +64,10 @@ export async function load() {
   const cached = local.get<Item[] | null>('catalog', null);
   if (cached?.length) set({ items: cached, byId: new Map(cached.map((i) => [i.id, i])) });
   api.config().then((config) => set({ config })).catch(() => {});
+  api
+    .trending()
+    .then((t) => set({ trending: t.items.map((x) => x.id) }))
+    .catch(() => {});
   try {
     const { items } = await api.catalog();
     set({ items, byId: new Map(items.map((i) => [i.id, i])), error: null });
@@ -52,16 +77,42 @@ export async function load() {
   }
 }
 
+export function setPlex(plex: PlexUser | null) {
+  local.set('plex', plex);
+  set({ plex });
+}
+export function setMe(me: Me | null) {
+  local.set('me', me);
+  set({ me });
+}
+export function setDrawer(drawer: boolean) {
+  set({ drawer });
+}
+
 export function setName(name: string) {
   local.set('name', name);
   set({ name });
 }
 
 export function toggleList(id: string) {
-  const list = state.list.includes(id) ? state.list.filter((x) => x !== id) : [id, ...state.list];
+  const adding = !state.list.includes(id);
+  const list = adding ? [id, ...state.list] : state.list.filter((x) => x !== id);
   local.set('list', list);
   set({ list });
-  toast(list.includes(id) ? 'Added to My List' : 'Removed from My List');
+  if (state.plex) {
+    // Signed in: My List is the viewer's real Plex Watchlist too.
+    api
+      .setWatchlist(state.plex.token, id, adding)
+      .then(() => toast(adding ? 'Added to your Plex Watchlist' : 'Removed from your Plex Watchlist'))
+      .catch(() => toast(adding ? 'Added to My List (Plex Watchlist unavailable for this one)' : 'Removed from My List'));
+  } else toast(adding ? 'Added to My List' : 'Removed from My List');
+}
+
+/** Merge the viewer's Plex Watchlist into My List. */
+export function mergeList(ids: string[]) {
+  const list = [...state.list, ...ids.filter((i) => !state.list.includes(i))];
+  local.set('list', list);
+  set({ list });
 }
 
 let toastTimer = 0;

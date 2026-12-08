@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { thumb, type Item } from './api';
-import { openTitle, setName, useStore } from './store';
+import { go, openTitle, setName, useStore } from './store';
 
 function hash(s: string): number {
   let h = 0;
@@ -38,31 +38,42 @@ export function Poster({ id, title, has = true, w = 360, src, className }: { id?
   );
 }
 
-export function Tile({ item, w = 180, rank }: { item: Item; w?: number; rank?: number }) {
-  const { list } = useStore();
+export function Tile({ item, w = 180, rank, progress }: { item: Item; w?: number; rank?: number; progress?: number }) {
+  const { list, me } = useStore();
+  const watched = me?.watched[item.id];
   return (
     <button className="tile" onClick={() => openTitle(item.id)} aria-label={item.t}>
       {rank ? <span className="tile__rank">{rank}</span> : null}
       <Poster id={item.id} title={item.t} has={!!item.p} w={w} />
       {list.includes(item.id) ? <span className="tile__saved">★</span> : null}
-      {isNew(item) ? <span className="tile__new">NEW</span> : null}
+      {watched === 1 ? <span className="tile__seen" title="Watched">✓</span> : isNew(item) ? <span className="tile__new">NEW</span> : null}
+      {progress != null || (watched && watched < 1) ? (
+        <span className="tile__bar">
+          <i style={{ width: `${Math.max(4, progress ?? Math.round((watched ?? 0) * 100))}%` }} />
+        </span>
+      ) : null}
     </button>
   );
 }
 
 export const isNew = (it: Item) => !!it.a && Date.now() - Date.parse(it.a) < 14 * 86400000;
 
-export function Row({ title, sub, items, rank }: { title: string; sub?: string; items: Item[]; rank?: boolean }) {
+export function Row({ title, sub, items, rank, to, progress, special }: { title: string; sub?: string; items: Item[]; rank?: boolean; to?: string; progress?: Record<string, number>; special?: boolean }) {
   if (!items.length) return null;
   return (
-    <section className="row">
+    <section className={`row ${special ? 'row--special' : ''} ${rank ? 'row--rank' : ''}`}>
       <div className="row__head">
         <h2>{title}</h2>
         {sub ? <span>{sub}</span> : null}
+        {to ? (
+          <button className="row__all" onClick={() => go(to)}>
+            See all ›
+          </button>
+        ) : null}
       </div>
       <div className="row__scroll">
         {items.map((it, i) => (
-          <Tile key={it.id} item={it} rank={rank ? i + 1 : undefined} />
+          <Tile key={it.id} item={it} rank={rank ? i + 1 : undefined} progress={progress?.[it.id]} />
         ))}
       </div>
     </section>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, plexLink, thumb, type Detail as D, type Episode } from './api';
-import { closeTitle, toast, toggleList, useOpenTitle, useStore } from './store';
+import { closeTitle, go, toast, toggleList, useOpenTitle, useStore } from './store';
 import { Poster, Sheet, fmtMin, useNameGate } from './ui';
 
 export function DetailSheet() {
@@ -13,7 +13,7 @@ export function DetailSheet() {
 }
 
 function DetailBody({ id }: { id: string }) {
-  const { byId, list, config } = useStore();
+  const { byId, list, config, me } = useStore();
   const base = byId.get(id);
   const [d, setD] = useState<D | null>(null);
   const [season, setSeason] = useState<number | null>(null);
@@ -67,7 +67,12 @@ function DetailBody({ id }: { id: string }) {
               {k === 'm' && (d?.min ?? base?.min) ? <span>{fmtMin(d?.min ?? base!.min)}</span> : null}
               {k === 's' && d ? <span>{d.seasons.filter((s) => s.n > 0).length || d.seasons.length} seasons</span> : null}
               {cr ? <span className="pill">{cr}</span> : null}
-              {r ? <span className="star">★ {r.toFixed(1)}</span> : null}
+            </div>
+            <div className="badges">
+              {d?.ir ?? base?.ir ? <span className="badge badge--imdb">IMDb {(d?.ir ?? base?.ir)!.toFixed(1)}</span> : r ? <span className="star">★ {r.toFixed(1)}</span> : null}
+              {d?.rc ?? base?.rc ? <span className="badge">🍅 {d?.rc ?? base?.rc}%</span> : null}
+              {d?.ra ?? base?.ra ? <span className="badge">🍿 {d?.ra ?? base?.ra}%</span> : null}
+              {me?.watched[id] === 1 ? <span className="badge badge--seen">✓ Watched</span> : me?.watched[id] ? <span className="badge badge--seen">{Math.round(me.watched[id] * 100)}% watched</span> : null}
             </div>
           </div>
         </div>
@@ -85,12 +90,14 @@ function DetailBody({ id }: { id: string }) {
       {genres.length ? (
         <div className="detail__genres">
           {genres.map((g) => (
-            <span key={g}>{g}</span>
+            <button key={g} onClick={() => go(`search/genre/${encodeURIComponent(g)}`)}>
+              {g}
+            </button>
           ))}
         </div>
       ) : null}
       <p className="detail__summary">{d?.summary ?? base?.s}</p>
-      {d?.st ? <p className="detail__studio">{d.st}</p> : null}
+      {d ? <Credits d={d} /> : null}
 
       {k === 's' && d ? (
         <div className="eps">
@@ -119,6 +126,72 @@ function DetailBody({ id }: { id: string }) {
       </button>
 
       <ReportSheet target={report} onClose={() => setReport(null)} isEpisode={!!report && report.id !== id} />
+    </div>
+  );
+}
+
+const person = (n: string) => go(`search/person/${encodeURIComponent(n)}`);
+
+function Credits({ d }: { d: D }) {
+  return (
+    <div className="credits">
+      {d.cast.length ? (
+        <div className="cast">
+          {d.cast.slice(0, 15).map((c) => (
+            <button key={c.n} className="cast__p" onClick={() => person(c.n)}>
+              <span className="cast__av">{c.n
+                .split(' ')
+                .map((x) => x[0])
+                .slice(0, 2)
+                .join('')}</span>
+              <b>{c.n}</b>
+              {c.r ? <small>{c.r}</small> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <dl className="crew">
+        {d.directors.length ? (
+          <>
+            <dt>{d.directors.length > 1 ? 'Directors' : 'Director'}</dt>
+            <dd>
+              {d.directors.map((n, i) => (
+                <span key={n}>
+                  {i ? ', ' : ''}
+                  <button onClick={() => person(n)}>{n}</button>
+                </span>
+              ))}
+            </dd>
+          </>
+        ) : null}
+        {d.writers.length ? (
+          <>
+            <dt>Written by</dt>
+            <dd>{d.writers.join(', ')}</dd>
+          </>
+        ) : null}
+        {d.st ? (
+          <>
+            <dt>Studio</dt>
+            <dd>
+              <button onClick={() => go(`search/studio/${encodeURIComponent(d.st!)}`)}>{d.st}</button>
+            </dd>
+          </>
+        ) : null}
+        {d.collections.length ? (
+          <>
+            <dt>Collection</dt>
+            <dd>
+              {d.collections.map((n, i) => (
+                <span key={n}>
+                  {i ? ', ' : ''}
+                  <button onClick={() => go(`search/collection/${encodeURIComponent(n)}`)}>{n}</button>
+                </span>
+              ))}
+            </dd>
+          </>
+        ) : null}
+      </dl>
     </div>
   );
 }

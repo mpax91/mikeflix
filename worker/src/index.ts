@@ -556,7 +556,7 @@ app.post('/api/manage/enrich', async (c) => {
  * (account 1) are left out entirely, so Mike's viewing never shows up. */
 app.get('/api/trending', (c) =>
   edgeCached(c, 3600, async () => {
-    const since = Math.floor(Date.now() / 1000) - 30 * 86400;
+    const since = Math.floor(Date.now() / 1000) - 90 * 86400;
     const j = await plexGet(c.env, `/status/sessions/history/all?sort=viewedAt:desc&viewedAt>=${since}&X-Plex-Container-Start=0&X-Plex-Container-Size=5000`, c.env.PLEX_TOKEN, 25000);
     const rows: any[] = j?.MediaContainer?.Metadata ?? [];
     const score = new Map<string, { plays: number; people: Set<string> }>();
@@ -633,6 +633,46 @@ app.get('/api/me', async (c) => {
     }))
     .slice(0, 20);
   return c.json({ hasAccess: true, watched, continue: cont, stats: { minutes, titles } });
+});
+
+/** Plex Watchlist (plex.tv's, the one in every Plex app) for a signed-in
+ * viewer. Titles are matched by Plex's global guid (plex://movie/<key>). */
+const DISCOVER = 'https://discover.provider.plex.tv';
+const plexHeaders = (token: string) => ({ accept: 'application/json', 'X-Plex-Token': token, 'X-Plex-Client-Identifier': 'mikeflix-api', 'X-Plex-Product': 'MikeFlix' });
+
+app.get('/api/me/watchlist', async (c) => {
+  const ut = c.req.header('x-plex-user-token');
+  if (!ut) return c.json({ error: 'not signed in' }, 401);
+  const keys: string[] = [];
+  for (let start = 0; start < 1000; start += 100) {
+    const res = await fetch(`${DISCOVER}/library/sections/watchlist/all?X-Plex-Container-Start=${start}&X-Plex-Container-Size=100`, { headers: plexHeaders(ut) });
+    if (!res.ok) break;
+    const j = (await res.json()) as { MediaContainer?: { Metadata?: { guid?: string; ratingKey?: string }[]; totalSize?: number } };
+    const md = j.MediaContainer?.Metadata ?? [];
+    for (const m of md) if (m.guid) keys.push(m.guid);
+    if (md.length < 100) break;
+  }
+  if (!keys.length) return c.json({ ids: [] });
+  const ids: string[] = [];
+  for (let i = 0; i < keys.length; i += 90) {
+    const chunk = keys.slice(i, i + 90);
+    const { results } = await c.env.DB.prepare(`SELECT id FROM plex_items WHERE type IN ('movie','show') AND guid IN (${chunk.map(() => '?').join(',')})`)
+      .bind(...chunk)
+      .all<{ id: string }>();
+    for (const r of results ?? []) ids.push(r.id);
+  }
+  return c.json({ ids });
+});
+
+app.post('/api/me/watchlist', async (c) => {
+  const ut = c.req.header('x-plex-user-token');
+  if (!ut) return c.json({ error: 'not signed in' }, 401);
+  const b = (await c.req.json().catch(() => ({}))) as { id?: string; add?: boolean };
+  const row = await c.env.DB.prepare('SELECT guid FROM plex_items WHERE id = ?').bind(String(b.id ?? '')).first<{ guid: string | null }>();
+  const key = row?.guid?.startsWith('plex://') ? row.guid.split('/').pop() : null;
+  if (!key) return c.json({ error: "This title can't be added to a Plex Watchlist." }, 400);
+  const res = await fetch(`${DISCOVER}/actions/${b.add === false ? 'removeFromWatchlist' : 'addToWatchlist'}?ratingKey=${encodeURIComponent(key)}`, { method: 'PUT', headers: plexHeaders(ut) });
+  return c.json({ ok: res.ok }, res.ok ? 200 : 502);
 });
 
 // ---------- TMDB lookup (optional) ----------

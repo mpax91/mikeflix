@@ -134,7 +134,7 @@ const QUIPS: Record<string, string> = {
 };
 
 export function Pick() {
-  const { items } = useStore();
+  const { items, me } = useStore();
   const [stage, setStage] = useState<Stage>({ s: 'start' });
   const [a, setA] = useState<Answers>(() => ({ ...blankAnswers(), ...local.get<Partial<Answers>>('lastAnswers', {}), vibes: [], season: false }));
   const [players, setPlayers] = useState<string[]>([]);
@@ -153,7 +153,9 @@ export function Pick() {
 
   const count = eligible(items, a).length;
   const deal = (ans: Answers, names: string[], extraSeen = seen, size = 10) => {
-    const d = buildDeck(items, ans, size, extraSeen);
+    // Signed-in viewers never get dealt something they've already finished.
+    const seenByViewer = Object.entries(me?.watched ?? {}).filter(([, v]) => v === 1).map(([k]) => k);
+    const d = buildDeck(items, ans, size, new Set([...extraSeen, ...seenByViewer]));
     setDeck(d);
     const ppl = names.length ? names : ['You'];
     setOrders(ppl.map((_, i) => (i === 0 ? d : [...d].sort(() => Math.random() - 0.5))));
