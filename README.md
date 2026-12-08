@@ -33,7 +33,7 @@ MikeFlix PWA (Pages) ──▶ mikeflix-api Worker ──────┘ reads p
 1. **GitHub repo secrets** (Settings → Secrets → Actions):
    | Secret | Value |
    |---|---|
-   | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | same as the mikecos repo |
+   | `CLOUDFLARE_API_TOKEN` | the "MikeFlix deploy (GitHub Actions)" token in Cloudflare (account ID is already in the config) |
    | `PLEX_SERVER_URL`, `PLEX_TOKEN` | same as the mikecos repo |
    | `RESEND_API_KEY` | free account at resend.com |
    | `ADMIN_KEY` | any long random string; unlocks `/#/manage` |

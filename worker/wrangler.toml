@@ -1,5 +1,6 @@
 name = "mikeflix-api"
 main = "src/index.ts"
+account_id = "ecd78b515e97289aaf3b0c818b37a19f"
 compatibility_date = "2024-11-01"
 
 # Same D1 database MikeOS uses. This Worker only READS the Plex mirror
@@ -26,7 +27,7 @@ ALLOWED_ORIGINS = "https://mikeflix.pages.dev,http://localhost:5173"
 # e.g. "Home Videos,Workouts". Only movie and TV libraries are ever shown.
 HIDDEN_LIBRARIES = ""
 # Where request + problem emails go, and the verified Resend sender.
-NOTIFY_EMAIL = ""
+NOTIFY_EMAIL = "michaelpalladino@gmail.com"
 FROM_EMAIL = "MikeFlix <onboarding@resend.dev>"
 # The app's public URL (used for links in emails).
 APP_URL = "https://mikeflix.pages.dev"
