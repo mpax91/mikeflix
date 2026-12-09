@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { api, local, type ManageReport, type Req } from './api';
+import { api, local, type ManageAccess, type ManageReport, type Req } from './api';
 import { openTitle, toast } from './store';
 
 /** Mike's view: #/manage. Needs the ADMIN_KEY once per phone. */
 export function Manage() {
   const [key, setKey] = useState(local.get('adminKey', ''));
   const [input, setInput] = useState('');
-  const [data, setData] = useState<{ requests: Req[]; reports: ManageReport[] } | null>(null);
-  const [tab, setTab] = useState<'requests' | 'reports'>('requests');
+  const [data, setData] = useState<{ requests: Req[]; reports: ManageReport[]; access: ManageAccess[] } | null>(null);
+  const [tab, setTab] = useState<'requests' | 'reports' | 'access'>('requests');
   const [err, setErr] = useState<string | null>(null);
 
   const load = (k = key) =>
@@ -54,6 +54,7 @@ export function Manage() {
   };
   const openReq = data?.requests.filter((r) => r.status === 'requested' || r.status === 'working').length ?? 0;
   const openRep = data?.reports.filter((r) => r.status === 'open').length ?? 0;
+  const openAcc = data?.access.filter((r) => r.status === 'open').length ?? 0;
 
   return (
     <div className="page page--manage">
@@ -65,6 +66,9 @@ export function Manage() {
           </button>
           <button className={`chip ${tab === 'reports' ? 'is-on' : ''}`} onClick={() => setTab('reports')}>
             Problems · {openRep}
+          </button>
+          <button className={`chip ${tab === 'access' ? 'is-on' : ''}`} onClick={() => setTab('access')}>
+            Access · {openAcc}
           </button>
           <button
             className="chip chip--ghost"
@@ -98,7 +102,23 @@ export function Manage() {
         </div>
       </header>
       {err ? <p className="muted">{err}</p> : null}
-      {tab === 'requests'
+      {tab === 'access'
+        ? data?.access.map((r) => (
+            <div key={r.id} className={`mrow ${r.status !== 'open' ? 'is-done' : ''}`}>
+              <div>
+                <b>{r.name}</b>
+                <small>
+                  {r.plex_user} {r.verified ? '✓ verified' : ''} · {new Date(r.created_at).toLocaleDateString()} · <i>{r.status}</i>
+                </small>
+                {r.note ? <p>“{r.note}”</p> : null}
+              </div>
+              <div className="mrow__btns">
+                <button className="btn btn--sm" onClick={async () => { await api.setAccess(key, r.id, 'shared'); load(); }}>Shared</button>
+                <button className="btn btn--sm" onClick={async () => { await api.setAccess(key, r.id, 'declined'); load(); }}>Decline</button>
+              </div>
+            </div>
+          ))
+        : tab === 'requests'
         ? data?.requests.map((r) => (
             <div key={r.id} className={`mrow ${['added', 'declined'].includes(r.status) ? 'is-done' : ''}`}>
               <div>

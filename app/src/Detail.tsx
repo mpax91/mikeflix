@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, local, plexLink, thumb, type Detail as D, type Episode, type Item } from './api';
 import { minAge } from './Kids';
 import { startSignIn } from './plexauth';
-import { closeTitle, go, isSeen, toast, toggleList, toggleSeen, useOpenTitle, useStore } from './store';
+import { closeTitle, go, isSeen, play, toast, toggleList, toggleSeen, useOpenTitle, useStore } from './store';
 import { Poster, Sheet, Tile, fmtMin, useNameGate } from './ui';
 
 export function DetailSheet() {
@@ -96,9 +96,9 @@ function DetailBody({ id }: { id: string }) {
         >
           {saved ? (plex ? '✓ On your Watchlist' : '✓ Saved') : '＋ Add to Watchlist'}
         </button>
-        <a className="btn" href={plexLink(config.machineId, id)} target="_blank" rel="noreferrer">
+        <button className="btn" onClick={() => play(plexLink(config.machineId, id))}>
           ▶ Play
-        </a>
+        </button>
         <button className={`btn btn--icon ${seenIt ? 'btn--seen' : ''}`} onClick={() => toggleSeen(id)} aria-label={seenIt ? 'Seen it (tap to undo)' : 'Mark as seen'} title="Seen it">
           {seenIt ? '✓' : '👁'}
           <small>{seenIt ? 'Seen' : 'Seen it'}</small>
@@ -335,9 +335,9 @@ function EpisodeRow({ e, open, onToggle, onReport, href }: { e: Episode; open: b
           {e.p ? <img src={thumb(e.id, 360)} alt="" loading="lazy" className="ep__still" onError={(ev) => ((ev.target as HTMLImageElement).style.display = 'none')} /> : null}
           {e.s ? <p>{e.s}</p> : null}
           <div className="ep__btns">
-            <a className="btn btn--sm btn--primary" href={href} target="_blank" rel="noreferrer">
+            <button className="btn btn--sm btn--primary" onClick={() => play(href)}>
               ▶ Play
-            </a>
+            </button>
             <button className="btn btn--sm" onClick={onReport}>
               ⚑ Report a problem
             </button>

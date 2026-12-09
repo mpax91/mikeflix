@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { local } from './api';
 import { refreshMe, signOut, startSignIn } from './plexauth';
-import { go, setDrawer, setName, toast, useStore } from './store';
+import { go, setAccessSheet, setDrawer, setName, toast, useStore } from './store';
 import { ReportIssue } from './ReportIssue';
 import { Wordmark } from './ui';
 
@@ -73,7 +73,18 @@ export function Drawer() {
                 </div>
               </div>
               {me?.noAccess ? (
-                <p className="dnote">This Plex account doesn't have Mike's library shared with it yet. Ask Mike to share it, then tap Refresh.</p>
+                <>
+                  <p className="dnote">This Plex account doesn't have Mike's library shared with it yet.</p>
+                  <button
+                    className="btn btn--primary btn--block"
+                    onClick={() => {
+                      setDrawer(false);
+                      setAccessSheet({ mode: 'form' });
+                    }}
+                  >
+                    🔑 Request access
+                  </button>
+                </>
               ) : me ? (
                 <div className="mystats">
                   <div>
@@ -203,6 +214,20 @@ export function Drawer() {
               </div>
             </div>
           )}
+        </section>
+
+        <section className="dsec">
+          <h4>Watching</h4>
+          <p className="dnote">Play opens titles in Plex. That works once Mike has shared his library with your Plex account.</p>
+          <button
+            className="btn btn--block"
+            onClick={() => {
+              setDrawer(false);
+              setAccessSheet({ mode: 'form' });
+            }}
+          >
+            🔑 Request access
+          </button>
         </section>
 
         <section className="dsec">

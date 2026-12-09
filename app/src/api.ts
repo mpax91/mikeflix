@@ -89,7 +89,7 @@ export const api = {
   vote: (id: string, name: string) => j<Req>(`/api/requests/${id}/vote`, { method: 'POST', body: JSON.stringify({ name }) }),
   lookup: (q: string) => j<{ results: LookupResult[] }>(`/api/lookup?q=${encodeURIComponent(q)}`),
   report: (b: Record<string, unknown>) => j<{ ok: true }>('/api/reports', { method: 'POST', body: JSON.stringify(b) }),
-  manage: (key: string) => j<{ requests: Req[]; reports: ManageReport[] }>('/api/manage', { headers: { 'x-admin-key': key } }),
+  manage: (key: string) => j<{ requests: Req[]; reports: ManageReport[]; access: ManageAccess[] }>('/api/manage', { headers: { 'x-admin-key': key } }),
   setRequest: (key: string, id: string, status: string, note?: string) =>
     j(`/api/manage/requests/${id}`, { method: 'PATCH', headers: { 'x-admin-key': key }, body: JSON.stringify({ status, note }) }),
   setReport: (key: string, id: string, status: string) => j(`/api/manage/reports/${id}`, { method: 'PATCH', headers: { 'x-admin-key': key }, body: JSON.stringify({ status }) }),
@@ -104,8 +104,21 @@ export const api = {
     j<{ ok: boolean }>('/api/me/watchlist', { method: 'POST', headers: { 'x-plex-user-token': userToken }, body: JSON.stringify({ id, add }) }),
   setSeen: (userToken: string, id: string, seen: boolean) =>
     j<{ ok: boolean }>('/api/me/seen', { method: 'POST', headers: { 'x-plex-user-token': userToken }, body: JSON.stringify({ id, seen }) }),
+  access: (b: { name: string; plexUser: string; note?: string }, userToken?: string) =>
+    j<{ ok: boolean; already?: boolean }>('/api/access', { method: 'POST', headers: userToken ? { 'x-plex-user-token': userToken } : {}, body: JSON.stringify(b) }),
+  setAccess: (key: string, id: string, status: string) => j(`/api/manage/access/${id}`, { method: 'PATCH', headers: { 'x-admin-key': key }, body: JSON.stringify({ status }) }),
   checkArrivals: (key: string) => j<{ added: number }>('/api/manage/check-arrivals', { method: 'POST', headers: { 'x-admin-key': key } }),
 };
+
+export interface ManageAccess {
+  id: string;
+  created_at: string;
+  name: string;
+  plex_user: string;
+  verified: number;
+  note: string | null;
+  status: string;
+}
 
 export interface ManageReport {
   id: string;

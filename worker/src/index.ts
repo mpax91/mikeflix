@@ -936,14 +936,79 @@ app.post('/api/reports', async (c) => {
   return c.json({ ok: true, id });
 });
 
+// ---------- access requests ----------
+/** A friend asks for the Plex library to be shared with them. If they're
+ * signed in with Plex we read their username/email from plex.tv directly. */
+app.post('/api/access', async (c) => {
+  const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const name = clean(b.name, 40);
+  let plexUser = clean(b.plexUser, 120);
+  let verified = 0;
+  const ut = c.req.header('x-plex-user-token');
+  if (ut) {
+    try {
+      const r = await fetch('https://plex.tv/api/v2/user', { headers: plexHeaders(ut), signal: AbortSignal.timeout(6000) });
+      if (r.ok) {
+        const u = (await r.json()) as { username?: string; email?: string };
+        plexUser = [u.username, u.email].filter(Boolean).join(' / ') || plexUser;
+        verified = 1;
+      }
+    } catch {
+      /* fall back to what they typed */
+    }
+  }
+  if (!name || !plexUser) return c.json({ error: 'Your name and Plex username or email are needed.' }, 400);
+  const { ok, ipHash } = await rateOk(c, 'access', 4);
+  if (!ok) return c.json({ error: 'Already got it, thanks! Mike will share it soon.' }, 429);
+  const dup = await c.env.DB.prepare(`SELECT id FROM fam_access WHERE lower(plex_user) = lower(?) AND status = 'open'`).bind(plexUser).first();
+  if (dup) return c.json({ ok: true, already: true });
+  const id = uid();
+  const note = clean(b.note, 300) || null;
+  await c.env.DB.prepare('INSERT INTO fam_access (id, created_at, name, plex_user, verified, note, ip_hash) VALUES (?,?,?,?,?,?,?)').bind(id, now(), name, plexUser, verified, note, ipHash).run();
+  c.executionCtx.waitUntil(
+    (async () => {
+      const taskId = await addMikeOSTask(
+        c.env,
+        `🔑 Share Plex with ${name} (${plexUser.split(' / ')[0]})`,
+        [
+          `${name} wants access to MikeFlix so Play works for them.`,
+          `Plex account: ${plexUser}${verified ? ' (verified from their Plex sign-in)' : ' (typed by them)'}`,
+          note ? `Note: “${note}”` : '',
+          'To share: Plex → Settings → Manage Library Access → Grant Library Access → enter the username/email above → pick Movies + TV Shows.',
+          `Then mark it done on ${c.env.APP_URL}/#/manage`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      );
+      if (taskId) await c.env.DB.prepare('UPDATE fam_access SET mikeos_task_id = ? WHERE id = ?').bind(taskId, id).run();
+    })(),
+  );
+  return c.json({ ok: true });
+});
+
+app.patch('/api/manage/access/:id', async (c) => {
+  if (!isAdmin(c)) return c.json({ error: 'nope' }, 401);
+  const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const status = String(b.status);
+  if (!['open', 'shared', 'declined'].includes(status)) return c.json({ error: 'bad status' }, 400);
+  await c.env.DB.prepare('UPDATE fam_access SET status = ? WHERE id = ?').bind(status, c.req.param('id')).run();
+  if (status !== 'open') {
+    const r = await c.env.DB.prepare('SELECT mikeos_task_id FROM fam_access WHERE id = ?').bind(c.req.param('id')).first<{ mikeos_task_id: string | null }>();
+    await completeMikeOSTask(c.env, r?.mikeos_task_id);
+  }
+  return c.json({ ok: true });
+});
+
 // ---------- manage (Mike only, needs ADMIN_KEY) ----------
 app.get('/api/manage', async (c) => {
   if (!isAdmin(c)) return c.json({ error: 'nope' }, 401);
+  const acc = await c.env.DB.prepare(`SELECT id, created_at, name, plex_user, verified, note, status FROM fam_access ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 200`).all();
   const [reqs, reps] = await c.env.DB.batch([
     c.env.DB.prepare(`SELECT * FROM fam_requests ORDER BY CASE WHEN status IN ('requested','working') THEN 0 ELSE 1 END, votes DESC, created_at DESC LIMIT 300`),
     c.env.DB.prepare(`SELECT * FROM fam_reports ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 300`),
   ]);
   return c.json({
+    access: acc.results ?? [],
     requests: ((reqs.results ?? []) as Record<string, unknown>[]).map(requestJson),
     reports: ((reps.results ?? []) as Record<string, unknown>[]).map((r) => ({
       id: r.id,

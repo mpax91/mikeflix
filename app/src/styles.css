@@ -623,3 +623,5 @@ em.lookup__have { color: var(--mint); }
 .rissue__eps { display: grid; gap: 6px; }
 .rissue__eps .ep__n { flex: 0 0 30px; }
 .rissue > .link { justify-self: start; padding: 0; }
+
+.access__form { display: grid; gap: 12px; }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { local, type Item } from './api';
+import { AccessSheet } from './Access';
 import { DetailSheet } from './Detail';
 import { Drawer } from './Drawer';
 import { finishSignIn, refreshMe } from './plexauth';
@@ -98,6 +99,7 @@ export function App() {
       </nav>
       <DetailSheet />
       <Drawer />
+      <AccessSheet />
       {intro ? (
         <Sting
           gate

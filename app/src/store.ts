@@ -16,6 +16,7 @@ interface State {
   trending: string[];
   drawer: boolean;
   seen: string[]; // titles marked "Seen it" on this phone
+  access: null | { mode: 'gate' | 'form'; url?: string };
 }
 
 export interface PlexUser {
@@ -44,6 +45,7 @@ let state: State = {
   trending: [],
   drawer: false,
   seen: local.get<string[]>('seen', []),
+  access: null,
 };
 const subs = new Set<() => void>();
 function set(p: Partial<State>) {
@@ -87,6 +89,17 @@ export function setMe(me: Me | null) {
   local.set('me', me);
   set({ me });
 }
+export function setAccessSheet(access: State['access']) {
+  set({ access });
+}
+
+/** Play: straight to Plex for people who have access; otherwise ask first. */
+export function play(url: string) {
+  const knows = local.get<boolean>('hasAccess', false) || (state.me && !state.me.noAccess && state.plex);
+  if (knows) window.open(url, '_blank', 'noopener');
+  else set({ access: { mode: 'gate', url } });
+}
+
 export function setDrawer(drawer: boolean) {
   set({ drawer });
 }

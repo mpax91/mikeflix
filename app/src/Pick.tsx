@@ -19,7 +19,7 @@ import {
   type Era,
   type Weather,
 } from './picker';
-import { go, openTitle, toggleList, toggleSeen, useStore } from './store';
+import { go, openTitle, play, toggleList, toggleSeen, useStore } from './store';
 import { Confetti, Poster, Sting, fmtMin } from './ui';
 
 type Dir = 'yes' | 'no' | 'star';
@@ -1004,9 +1004,9 @@ function Winner({ card, via, onAgain, onRestart }: { card: Card; via: string; on
       {card.why ? <p className="winner__why">{card.why}</p> : null}
       {card.pairsWith ? <p className="winner__pairs">🥂 {card.pairsWith}</p> : null}
       <div className="winner__btns">
-        <a className="btn btn--primary btn--lg btn--block" href={plexLink(config.machineId, card.item.id)} target="_blank" rel="noreferrer">
+        <button className="btn btn--primary btn--lg btn--block" onClick={() => play(plexLink(config.machineId, card.item.id))}>
           ▶ Play
-        </a>
+        </button>
         <div className="winner__row">
           <button className="btn" onClick={() => openTitle(card.item.id)}>
             Details
