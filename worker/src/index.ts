@@ -884,6 +884,8 @@ const CATEGORIES: Record<string, string> = {
   wont_play: "Won't play / keeps buffering",
   wrong_info: 'Wrong title, poster or info',
   missing: 'Missing episodes or seasons',
+  app: "Something in the app isn't working",
+  idea: 'Idea or suggestion',
   other: 'Something else',
 };
 
@@ -897,9 +899,12 @@ app.post('/api/reports', async (c) => {
   if (!ok) return c.json({ error: 'Too many reports this hour. Thank you though!' }, 429);
 
   // Build a readable label (and grab the file path for Mike's email only).
-  const item = await c.env.DB.prepare(`SELECT id, type, title, season_number, episode_number, parent_id, file_path, library_id FROM plex_items WHERE id = ?`)
-    .bind(itemId)
-    .first<{ id: string; type: string; title: string; season_number: number | null; episode_number: number | null; parent_id: string | null; file_path: string | null; library_id: string }>();
+  const item =
+    itemId === 'app'
+      ? { id: 'app', type: 'app', title: 'MikeFlix app', season_number: null, episode_number: null, parent_id: null, file_path: null, library_id: '' }
+      : await c.env.DB.prepare(`SELECT id, type, title, season_number, episode_number, parent_id, file_path, library_id FROM plex_items WHERE id = ?`)
+          .bind(itemId)
+          .first<{ id: string; type: string; title: string; season_number: number | null; episode_number: number | null; parent_id: string | null; file_path: string | null; library_id: string }>();
   if (!item) return c.json({ error: 'not found' }, 404);
   let label = item.title;
   if (item.type === 'episode' && item.parent_id) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { local } from './api';
 import { refreshMe, signOut, startSignIn } from './plexauth';
 import { go, setDrawer, setName, toast, useStore } from './store';
+import { ReportIssue } from './ReportIssue';
 import { Wordmark } from './ui';
 
 // Android/Chrome hands us an install prompt we can trigger from a button.
@@ -23,6 +24,7 @@ export function Drawer() {
   const { drawer, plex, me, name } = useStore();
   const [, force] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [nameVal, setNameVal] = useState(name);
   useEffect(() => {
     setNameVal(name);
@@ -48,6 +50,7 @@ export function Drawer() {
   const ios = isIOS();
 
   return (
+    <>
     <div className={`drawer ${drawer ? 'is-open' : ''}`} aria-hidden={!drawer}>
       <div className="drawer__scrim" onClick={close} />
       <aside className="drawer__panel">
@@ -203,6 +206,20 @@ export function Drawer() {
         </section>
 
         <section className="dsec">
+          <h4>Report an issue</h4>
+          <p className="dnote">Bad video quality, a missing episode, audio out of sync, wrong subtitles, or something in the app acting up? Let Mike know.</p>
+          <button
+            className="btn btn--block"
+            onClick={() => {
+              setDrawer(false);
+              setReporting(true);
+            }}
+          >
+            ⚑ Report an issue
+          </button>
+        </section>
+
+        <section className="dsec">
           <h4>More</h4>
           <button className="dlink" onClick={() => (close(), go('requests'))}>
             💌 Request a movie or show
@@ -225,10 +242,11 @@ export function Drawer() {
           >
             🎬 Replay the intro
           </button>
-          <p className="dfine">Something wrong with a movie or show, or an episode missing? Open it and tap “Report a problem” under the buttons.</p>
         </section>
         <p className="dfine dfine--foot">Made by Mike for friends & family.</p>
       </aside>
     </div>
+    <ReportIssue open={reporting} onClose={() => setReporting(false)} />
+    </>
   );
 }

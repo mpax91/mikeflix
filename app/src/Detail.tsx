@@ -360,7 +360,13 @@ const CATS: { id: string; icon: string; label: string; ep?: boolean; show?: bool
   { id: 'other', icon: '🤷', label: 'Something else' },
 ];
 
+const APP_CATS = [
+  { id: 'app', icon: '🐞', label: "Something in the app isn't working" },
+  { id: 'idea', icon: '💡', label: 'Idea or suggestion' },
+];
+
 export function ReportSheet({ target, onClose, isEpisode, isShow }: { target: { id: string; label: string } | null; onClose: () => void; isEpisode: boolean; isShow: boolean }) {
+  const isApp = target?.id === 'app';
   const [cat, setCat] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -392,14 +398,14 @@ export function ReportSheet({ target, onClose, isEpisode, isShow }: { target: { 
           <h3>What's wrong?</h3>
           <p className="report__target">{target?.label}</p>
           <div className="report__cats">
-            {CATS.filter((c) => (!c.ep || isEpisode) && (!c.show || isShow)).map((c) => (
+            {(isApp ? APP_CATS : CATS.filter((c) => (!c.ep || isEpisode) && (!c.show || isShow))).map((c) => (
               <button key={c.id} className={`report__cat ${cat === c.id ? 'is-on' : ''}`} onClick={() => setCat(c.id)}>
                 <span>{c.icon}</span>
                 {c.label}
               </button>
             ))}
           </div>
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={cat === 'missing' ? 'Which ones? (e.g. “season 4”, “S2 episodes 5–8”)' : 'Anything else? (optional, e.g. “starts at the wrong spot”, “Spanish audio”)'} maxLength={600} rows={3} />
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={cat === 'missing' ? 'Which ones? (e.g. “season 4”, “S2 episodes 5–8”)' : isApp ? 'What happened, or what would make MikeFlix better?' : 'Anything else? (optional, e.g. “starts at the wrong spot”, “Spanish audio”)'} maxLength={600} rows={3} />
           <button className="btn btn--primary btn--block" disabled={!cat || busy} onClick={send}>
             {busy ? 'Sending…' : 'Send to Mike'}
           </button>
