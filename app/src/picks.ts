@@ -15,4 +15,5 @@ export const MIKES_PICKS: { id: string; title: string; year?: number }[] = [
   { id: '16210', title: 'Da Ali G Show' },
   { id: '4135', title: 'Step Brothers', year: 2008 },
   { id: '1990', title: 'Good Boys', year: 2019 },
+  { id: '4919', title: 'The Life of David Gale', year: 2003 },
 ];

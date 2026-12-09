@@ -106,7 +106,8 @@ function DetailBody({ id }: { id: string }) {
       </div>
       <WatchlistPitch open={pitch} onClose={() => setPitch(false)} id={id} title={title} />
       <button className="reportchip" onClick={() => setReport({ id, label: title })}>
-        ⚑ Report a problem{k === 's' ? ' (quality, missing episodes…)' : ' (quality, audio, subtitles…)'}
+        <span className="reportchip__flag">⚑</span> Report a problem
+        <small>{k === 's' ? 'quality, missing episodes…' : 'quality, audio, subtitles…'}</small>
       </button>
 
       {genres.length ? (

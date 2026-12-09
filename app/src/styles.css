@@ -150,7 +150,9 @@ main { min-height: 100dvh; }
 .detail__meta { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; color: var(--muted); font-size: 14px; align-items: center; }
 .pill { border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 5px; padding: 0 5px; font-size: 12px; font-weight: 700; color: #e4def0; }
 .star { color: var(--gold); font-weight: 700; }
-.detail__actions { display: grid; grid-template-columns: 1.5fr 1fr auto; gap: 8px; padding: 18px; }
+.detail__actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 18px 18px 12px; }
+.detail__actions > .btn { min-width: 0; padding: 0 16px; }
+.detail__actions > .btn--primary, .detail__actions > .btn--on { overflow: hidden; text-overflow: ellipsis; }
 .detail__genres { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px; }
 .detail__genres span { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: #d7d0e6; }
 .detail__summary { padding: 4px 18px; line-height: 1.55; color: #ddd7ea; font-size: 15px; }
@@ -602,7 +604,10 @@ em.lookup__have { color: var(--mint); }
 .kidspromo small { color: var(--muted); font-size: 13px; line-height: 1.3; display: block; }
 .kidspromo__go { margin-left: auto; font-size: 28px; color: var(--muted); }
 
-.reportchip { display: block; margin: -6px 18px 10px; color: var(--muted); font-size: 13px; font-weight: 600; padding: 4px 0; text-align: left; }
+.reportchip { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 36px); margin: 0 18px 14px; min-height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: #e6e0f0; font-size: 14px; font-weight: 650; }
+.reportchip:active { transform: scale(0.98); background: rgba(255, 255, 255, 0.1); }
+.reportchip__flag { color: var(--gold); }
+.reportchip small { color: var(--muted); font-weight: 500; font-size: 12px; }
 
 .morelike { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .morelike h3 { font-size: 20px; padding: 0 18px; }
@@ -625,3 +630,5 @@ em.lookup__have { color: var(--mint); }
 .rissue > .link { justify-self: start; padding: 0; }
 
 .access__form { display: grid; gap: 12px; }
+.reportchip { white-space: nowrap; }
+@media (max-width: 400px) { .reportchip small { display: none; } }
