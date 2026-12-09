@@ -13,4 +13,6 @@ export const MIKES_PICKS: { id: string; title: string; year?: number }[] = [
   { id: '29534', title: 'South Park', year: 1997 },
   { id: '4391', title: 'The Big Lebowski' },
   { id: '16210', title: 'Da Ali G Show' },
+  { id: '4135', title: 'Step Brothers', year: 2008 },
+  { id: '1990', title: 'Good Boys', year: 2019 },
 ];
