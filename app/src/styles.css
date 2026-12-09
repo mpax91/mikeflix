@@ -601,3 +601,5 @@ em.lookup__have { color: var(--mint); }
 .kidspromo b { display: block; font-family: var(--display); font-size: 18px; }
 .kidspromo small { color: var(--muted); font-size: 13px; line-height: 1.3; display: block; }
 .kidspromo__go { margin-left: auto; font-size: 28px; color: var(--muted); }
+
+.reportchip { display: block; margin: -6px 18px 10px; color: var(--muted); font-size: 13px; font-weight: 600; padding: 4px 0; text-align: left; }

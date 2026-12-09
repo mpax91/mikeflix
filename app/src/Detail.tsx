@@ -95,6 +95,9 @@ function DetailBody({ id }: { id: string }) {
         </a>
       </div>
       <WatchlistPitch open={pitch} onClose={() => setPitch(false)} id={id} title={title} />
+      <button className="reportchip" onClick={() => setReport({ id, label: title })}>
+        ⚑ Report a problem{k === 's' ? ' (quality, missing episodes…)' : ' (quality, audio, subtitles…)'}
+      </button>
 
       {genres.length ? (
         <div className="detail__genres">
@@ -131,10 +134,10 @@ function DetailBody({ id }: { id: string }) {
       ) : null}
 
       <button className="reportlink" onClick={() => setReport({ id, label: title })}>
-        ⚑ Something wrong with {k === 's' ? 'this show' : 'this movie'}?
+        ⚑ Something wrong with {k === 's' ? 'this show, or an episode missing' : 'this movie'}?
       </button>
 
-      <ReportSheet target={report} onClose={() => setReport(null)} isEpisode={!!report && report.id !== id} />
+      <ReportSheet target={report} onClose={() => setReport(null)} isEpisode={!!report && report.id !== id} isShow={k === 's' && !!report && report.id === id} />
     </div>
   );
 }
@@ -280,7 +283,8 @@ function EpisodeRow({ e, open, onToggle, onReport, href }: { e: Episode; open: b
   );
 }
 
-const CATS: { id: string; icon: string; label: string; ep?: boolean }[] = [
+const CATS: { id: string; icon: string; label: string; ep?: boolean; show?: boolean }[] = [
+  { id: 'missing', icon: '🕳️', label: 'Missing episodes or seasons', show: true },
   { id: 'wrong_episode', icon: '🔀', label: "Wrong episode / doesn't match", ep: true },
   { id: 'quality', icon: '📺', label: 'Video quality is bad' },
   { id: 'audio_sync', icon: '👄', label: 'Audio out of sync' },
@@ -291,7 +295,7 @@ const CATS: { id: string; icon: string; label: string; ep?: boolean }[] = [
   { id: 'other', icon: '🤷', label: 'Something else' },
 ];
 
-export function ReportSheet({ target, onClose, isEpisode }: { target: { id: string; label: string } | null; onClose: () => void; isEpisode: boolean }) {
+export function ReportSheet({ target, onClose, isEpisode, isShow }: { target: { id: string; label: string } | null; onClose: () => void; isEpisode: boolean; isShow: boolean }) {
   const [cat, setCat] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -323,14 +327,14 @@ export function ReportSheet({ target, onClose, isEpisode }: { target: { id: stri
           <h3>What's wrong?</h3>
           <p className="report__target">{target?.label}</p>
           <div className="report__cats">
-            {CATS.filter((c) => !c.ep || isEpisode).map((c) => (
+            {CATS.filter((c) => (!c.ep || isEpisode) && (!c.show || isShow)).map((c) => (
               <button key={c.id} className={`report__cat ${cat === c.id ? 'is-on' : ''}`} onClick={() => setCat(c.id)}>
                 <span>{c.icon}</span>
                 {c.label}
               </button>
             ))}
           </div>
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything else? (optional, e.g. “starts at the wrong spot”, “Spanish audio”)" maxLength={600} rows={3} />
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={cat === 'missing' ? 'Which ones? (e.g. “season 4”, “S2 episodes 5–8”)' : 'Anything else? (optional, e.g. “starts at the wrong spot”, “Spanish audio”)'} maxLength={600} rows={3} />
           <button className="btn btn--primary btn--block" disabled={!cat || busy} onClick={send}>
             {busy ? 'Sending…' : 'Send to Mike'}
           </button>

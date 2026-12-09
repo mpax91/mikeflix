@@ -225,7 +225,7 @@ export function Drawer() {
           >
             🎬 Replay the intro
           </button>
-          <p className="dfine">Something wrong with a movie or episode? Open it and tap “Something wrong?” at the bottom.</p>
+          <p className="dfine">Something wrong with a movie or show, or an episode missing? Open it and tap “Report a problem” under the buttons.</p>
         </section>
         <p className="dfine dfine--foot">Made by Mike for friends & family.</p>
       </aside>

@@ -862,6 +862,7 @@ const CATEGORIES: Record<string, string> = {
   subtitles: 'Subtitles missing or wrong',
   wont_play: "Won't play / keeps buffering",
   wrong_info: 'Wrong title, poster or info',
+  missing: 'Missing episodes or seasons',
   other: 'Something else',
 };
 
