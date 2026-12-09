@@ -120,7 +120,7 @@ export function Manage() {
           ))
         : tab === 'requests'
         ? data?.requests.map((r) => (
-            <div key={r.id} className={`mrow ${['added', 'declined'].includes(r.status) ? 'is-done' : ''}`}>
+            <div key={r.id} className={`mrow ${['added', 'declined', 'removed'].includes(r.status) ? 'is-done' : ''}`}>
               <div>
                 <b>
                   {r.title} {r.year ? `(${r.year})` : ''}
@@ -135,6 +135,7 @@ export function Manage() {
                 <button className="btn btn--sm" onClick={() => setReq(r, 'working')}>On it</button>
                 <button className="btn btn--sm" onClick={() => setReq(r, 'added')}>Added</button>
                 <button className="btn btn--sm" onClick={() => setReq(r, 'declined')}>Decline</button>
+                <button className="btn btn--sm btn--ghost" onClick={() => setReq(r, 'removed')}>Remove</button>
               </div>
             </div>
           ))

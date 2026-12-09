@@ -791,7 +791,7 @@ function requestJson(r: Record<string, unknown>) {
 app.get('/api/requests', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT * FROM fam_requests
-     WHERE status IN ('requested','working') OR updated_at >= ?
+     WHERE status != 'removed' AND (status IN ('requested','working') OR updated_at >= ?)
      ORDER BY CASE status WHEN 'added' THEN 0 WHEN 'working' THEN 1 WHEN 'requested' THEN 2 ELSE 3 END, votes DESC, created_at DESC
      LIMIT 200`,
   )
@@ -1027,11 +1027,11 @@ app.patch('/api/manage/requests/:id', async (c) => {
   if (!isAdmin(c)) return c.json({ error: 'nope' }, 401);
   const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   const status = String(b.status);
-  if (!['requested', 'working', 'added', 'declined'].includes(status)) return c.json({ error: 'bad status' }, 400);
+  if (!['requested', 'working', 'added', 'declined', 'removed'].includes(status)) return c.json({ error: 'bad status' }, 400);
   await c.env.DB.prepare(`UPDATE fam_requests SET status = ?, status_note = ?, updated_at = ? WHERE id = ?`)
     .bind(status, clean(b.note, 200) || null, now(), c.req.param('id'))
     .run();
-  if (status === 'added' || status === 'declined') {
+  if (status === 'added' || status === 'declined' || status === 'removed') {
     const r = await c.env.DB.prepare('SELECT mikeos_task_id FROM fam_requests WHERE id = ?').bind(c.req.param('id')).first<{ mikeos_task_id: string | null }>();
     await completeMikeOSTask(c.env, r?.mikeos_task_id);
   }

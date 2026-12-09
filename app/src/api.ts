@@ -52,7 +52,7 @@ export interface Req {
   note: string | null;
   votes: number;
   voters: string[];
-  status: 'requested' | 'working' | 'added' | 'declined';
+  status: 'requested' | 'working' | 'added' | 'declined' | 'removed';
   statusNote: string | null;
   addedItemId: string | null;
   merged?: boolean;

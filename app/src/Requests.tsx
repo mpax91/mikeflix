@@ -8,6 +8,7 @@ const STATUS: Record<Req['status'], { label: string; cls: string }> = {
   working: { label: 'On it', cls: 'st--work' },
   added: { label: 'Arrived! 🎉', cls: 'st--added' },
   declined: { label: "Can't get it", cls: 'st--no' },
+  removed: { label: 'Removed', cls: 'st--no' },
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/^(the|a|an)\s+/, '').replace(/[^a-z0-9]+/g, '');
