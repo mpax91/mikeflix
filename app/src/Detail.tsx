@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
-import { api, local, plexLink, thumb, type Detail as D, type Episode } from './api';
+import { useEffect, useMemo, useState } from 'react';
+import { api, local, plexLink, thumb, type Detail as D, type Episode, type Item } from './api';
+import { minAge } from './Kids';
 import { startSignIn } from './plexauth';
-import { closeTitle, go, toast, toggleList, useOpenTitle, useStore } from './store';
-import { Poster, Sheet, fmtMin, useNameGate } from './ui';
+import { closeTitle, go, isSeen, toast, toggleList, toggleSeen, useOpenTitle, useStore } from './store';
+import { Poster, Sheet, Tile, fmtMin, useNameGate } from './ui';
 
 export function DetailSheet() {
   const id = useOpenTitle();
+  // Opening a "More Like This" title swaps the sheet's content: start at the top.
+  useEffect(() => {
+    document.querySelector('.sheet__panel')?.scrollTo(0, 0);
+  }, [id]);
   return (
     <Sheet open={!!id} onClose={closeTitle} tall>
       {id ? <DetailBody key={id} id={id} /> : null}
@@ -16,6 +21,7 @@ export function DetailSheet() {
 function DetailBody({ id }: { id: string }) {
   const { byId, list, config, me, plex } = useStore();
   const [pitch, setPitch] = useState(false);
+  const seenIt = isSeen(useStore(), id);
   const base = byId.get(id);
   const [d, setD] = useState<D | null>(null);
   const [season, setSeason] = useState<number | null>(null);
@@ -74,7 +80,7 @@ function DetailBody({ id }: { id: string }) {
               {d?.ir ?? base?.ir ? <span className="badge badge--imdb">IMDb {(d?.ir ?? base?.ir)!.toFixed(1)}</span> : r ? <span className="star">★ {r.toFixed(1)}</span> : null}
               {d?.rc ?? base?.rc ? <span className="badge">🍅 {d?.rc ?? base?.rc}%</span> : null}
               {d?.ra ?? base?.ra ? <span className="badge">🍿 {d?.ra ?? base?.ra}%</span> : null}
-              {me?.watched[id] === 1 ? <span className="badge badge--seen">✓ Watched</span> : me?.watched[id] ? <span className="badge badge--seen">{Math.round(me.watched[id] * 100)}% watched</span> : null}
+              {seenIt ? <span className="badge badge--seen">✓ Watched</span> : me?.watched[id] ? <span className="badge badge--seen">{Math.round(me.watched[id] * 100)}% watched</span> : null}
             </div>
           </div>
         </div>
@@ -93,6 +99,10 @@ function DetailBody({ id }: { id: string }) {
         <a className="btn" href={plexLink(config.machineId, id)} target="_blank" rel="noreferrer">
           ▶ Play
         </a>
+        <button className={`btn btn--icon ${seenIt ? 'btn--seen' : ''}`} onClick={() => toggleSeen(id)} aria-label={seenIt ? 'Seen it (tap to undo)' : 'Mark as seen'} title="Seen it">
+          {seenIt ? '✓' : '👁'}
+          <small>{seenIt ? 'Seen' : 'Seen it'}</small>
+        </button>
       </div>
       <WatchlistPitch open={pitch} onClose={() => setPitch(false)} id={id} title={title} />
       <button className="reportchip" onClick={() => setReport({ id, label: title })}>
@@ -132,6 +142,8 @@ function DetailBody({ id }: { id: string }) {
           ))}
         </div>
       ) : null}
+
+      {base ? <MoreLikeThis base={base} /> : null}
 
       <button className="reportlink" onClick={() => setReport({ id, label: title })}>
         ⚑ Something wrong with {k === 's' ? 'this show, or an episode missing' : 'this movie'}?
@@ -185,6 +197,59 @@ function WatchlistPitch({ open, onClose, id, title }: { open: boolean; onClose: 
         <small className="dfine">Free, takes a few seconds. Your watch history stays private.</small>
       </div>
     </Sheet>
+  );
+}
+
+/** Similar titles: shared people and collections count most, then genres,
+ * studio and era. Kid-rated titles only suggest other kid-rated titles. */
+function MoreLikeThis({ base }: { base: Item }) {
+  const st = useStore();
+  const { items, me, seen } = st;
+  const list = useMemo(() => {
+    if (!items) return [];
+    const people = new Set([...(base.c ?? []).slice(0, 6), ...(base.d ?? [])]);
+    const cols = new Set(base.col ?? []);
+    const genres = new Set(base.g);
+    const baseAge = minAge(base);
+    const kidOnly = baseAge != null && baseAge < 13;
+    const scored: { i: Item; score: number }[] = [];
+    for (const i of items) {
+      if (i.id === base.id || isSeen({ me, seen }, i.id)) continue;
+      if (kidOnly && (minAge(i) ?? 99) > Math.max(baseAge!, 7)) continue;
+      const sharedPeople = [...(i.c ?? []).slice(0, 8), ...(i.d ?? [])].filter((p) => people.has(p)).length;
+      const sharedDirector = (i.d ?? []).some((d) => (base.d ?? []).includes(d));
+      const sharedGenres = i.g.filter((g) => genres.has(g)).length;
+      const sharedCols = (i.col ?? []).filter((c) => cols.has(c)).length;
+      const overlap = sharedGenres / Math.max(1, genres.size);
+      // Same actor in a totally different kind of film isn't "like this".
+      if (!sharedCols && !sharedDirector && overlap < 0.5) continue;
+      // Grown-up titles shouldn't suggest kids' movies (and vice versa).
+      const itemKid = (minAge(i) ?? 99) < 13 && i.g.some((g) => /^(animation|family|kids)$/i.test(g));
+      const baseKid = kidOnly && base.g.some((g) => /^(animation|family|kids)$/i.test(g));
+      if (itemKid !== baseKid && !sharedCols) continue;
+      const score =
+        sharedCols * 6 +
+        sharedPeople * 3 +
+        overlap * 4 +
+        (sharedDirector ? 2 : 0) +
+        (i.st && i.st === base.st ? 1 : 0) +
+        (i.k === base.k ? 1.5 : 0) +
+        (base.y && i.y && Math.abs(base.y - i.y) <= 10 ? 0.7 : 0) +
+        (i.ir ?? i.r ?? 5) / 5;
+      scored.push({ i, score });
+    }
+    return scored.sort((a, b) => b.score - a.score).slice(0, 12).map((x) => x.i);
+  }, [items, base, me, seen]);
+  if (list.length < 3) return null;
+  return (
+    <section className="morelike">
+      <h3>More Like This</h3>
+      <div className="grid">
+        {list.map((it) => (
+          <Tile key={it.id} item={it} />
+        ))}
+      </div>
+    </section>
   );
 }
 

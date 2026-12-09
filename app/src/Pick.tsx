@@ -19,7 +19,7 @@ import {
   type Era,
   type Weather,
 } from './picker';
-import { go, openTitle, toggleList, useStore } from './store';
+import { go, openTitle, toggleList, toggleSeen, useStore } from './store';
 import { Confetti, Poster, Sting, fmtMin } from './ui';
 
 type Dir = 'yes' | 'no' | 'star';
@@ -134,7 +134,7 @@ const QUIPS: Record<string, string> = {
 };
 
 export function Pick() {
-  const { items, me } = useStore();
+  const { items, me, seen: seenIds } = useStore();
   const [stage, setStage] = useState<Stage>({ s: 'start' });
   const [a, setA] = useState<Answers>(() => ({ ...blankAnswers(), ...local.get<Partial<Answers>>('lastAnswers', {}), vibes: [], season: false }));
   const [players, setPlayers] = useState<string[]>([]);
@@ -154,7 +154,7 @@ export function Pick() {
   const count = eligible(items, a).length;
   const deal = (ans: Answers, names: string[], extraSeen = seen, size = 10) => {
     // Signed-in viewers never get dealt something they've already finished.
-    const seenByViewer = Object.entries(me?.watched ?? {}).filter(([, v]) => v === 1).map(([k]) => k);
+    const seenByViewer = [...Object.entries(me?.watched ?? {}).filter(([, v]) => v === 1).map(([k]) => k), ...seenIds];
     const d = buildDeck(items, ans, size, new Set([...extraSeen, ...seenByViewer]));
     setDeck(d);
     const ppl = names.length ? names : ['You'];
@@ -789,7 +789,7 @@ function Deck({ cards, who, solo, onDone, onQuit }: { cards: Card[]; who: string
                   {card.item.r ? <span className="star">★ {card.item.r.toFixed(1)}</span> : null}
                 </div>
                 {card.why ? <p className="card__why">{card.why}</p> : null}
-                <p className="card__tap">Tap for the plot</p>
+                <p className="card__tap">Tap for the plot · 👁 = seen it</p>
               </div>
             </div>
             <div className="card__back">
@@ -840,8 +840,16 @@ function Deck({ cards, who, solo, onDone, onQuit }: { cards: Card[]; who: string
         <button className="round round--yes" onClick={() => commit('yes')} aria-label="Yes">
           ♥
         </button>
-        <button className="round round--info" onClick={() => setFlipped(!flipped)} aria-label="Plot">
-          i
+        <button
+          className="round round--seen"
+          onClick={() => {
+            if (!card) return;
+            toggleSeen(card.item.id);
+            commit('no');
+          }}
+          aria-label="Seen it"
+        >
+          👁
         </button>
       </div>
     </div>

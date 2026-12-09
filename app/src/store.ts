@@ -15,6 +15,7 @@ interface State {
   me: Me | null;
   trending: string[];
   drawer: boolean;
+  seen: string[]; // titles marked "Seen it" on this phone
 }
 
 export interface PlexUser {
@@ -42,6 +43,7 @@ let state: State = {
   me: local.get<Me | null>('me', null),
   trending: [],
   drawer: false,
+  seen: local.get<string[]>('seen', []),
 };
 const subs = new Set<() => void>();
 function set(p: Partial<State>) {
@@ -106,6 +108,32 @@ export function toggleList(id: string) {
       .then(() => toast(adding ? 'Added to your Plex Watchlist' : 'Removed from your Plex Watchlist'))
       .catch(() => toast(adding ? 'Added to My List (Plex Watchlist unavailable for this one)' : 'Removed from My List'));
   } else toast(adding ? 'Added to My List' : 'Removed from My List');
+}
+
+/** Has this viewer already seen it? (Plex watch history or "Seen it".) */
+export function isSeen(st: { me: Me | null; seen: string[] }, id: string): boolean {
+  return st.me?.watched[id] === 1 || st.seen.includes(id);
+}
+
+/** "Seen it" toggle. Signed in: also marks it watched/unwatched in Plex. */
+export function toggleSeen(id: string) {
+  const nowSeen = !isSeen(state, id);
+  const seen = nowSeen ? [...state.seen.filter((x) => x !== id), id] : state.seen.filter((x) => x !== id);
+  local.set('seen', seen);
+  let me = state.me;
+  if (me && !nowSeen && me.watched[id] === 1) {
+    const watched = { ...me.watched };
+    delete watched[id];
+    me = { ...me, watched };
+    local.set('me', me);
+  }
+  set({ seen, me });
+  if (state.plex) {
+    api
+      .setSeen(state.plex.token, id, nowSeen)
+      .then(() => toast(nowSeen ? 'Marked as watched in Plex' : 'Marked as unwatched'))
+      .catch(() => toast(nowSeen ? 'Marked as seen' : 'Unmarked'));
+  } else toast(nowSeen ? "Got it, we won't suggest it again" : 'Unmarked');
 }
 
 /** Merge the viewer's Plex Watchlist into My List. */

@@ -679,6 +679,27 @@ app.get('/api/me', async (c) => {
 const DISCOVER = 'https://discover.provider.plex.tv';
 const plexHeaders = (token: string) => ({ accept: 'application/json', 'X-Plex-Token': token, 'X-Plex-Client-Identifier': 'mikeflix-api', 'X-Plex-Product': 'MikeFlix' });
 
+/** Mark a title watched / unwatched in Plex for the signed-in viewer. */
+app.post('/api/me/seen', async (c) => {
+  const ut = c.req.header('x-plex-user-token');
+  if (!ut) return c.json({ error: 'not signed in' }, 401);
+  const b = (await c.req.json().catch(() => ({}))) as { id?: string; seen?: boolean };
+  const id = String(b.id ?? '');
+  if (!/^\d+$/.test(id)) return c.json({ error: 'bad id' }, 400);
+  const tok = await viewerServerToken(c.env, ut);
+  if (!tok || !c.env.PLEX_SERVER_URL) return c.json({ error: 'no access' }, 403);
+  const u = new URL(`/:/${b.seen === false ? 'unscrobble' : 'scrobble'}`, c.env.PLEX_SERVER_URL.replace(/\/$/, '') + '/');
+  u.searchParams.set('identifier', 'com.plexapp.plugins.library');
+  u.searchParams.set('key', id);
+  u.searchParams.set('X-Plex-Token', tok);
+  try {
+    const res = await fetch(u.toString(), { signal: AbortSignal.timeout(10000) });
+    return c.json({ ok: res.ok }, res.ok ? 200 : 502);
+  } catch {
+    return c.json({ ok: false }, 502);
+  }
+});
+
 app.get('/api/me/watchlist', async (c) => {
   const ut = c.req.header('x-plex-user-token');
   if (!ut) return c.json({ error: 'not signed in' }, 401);

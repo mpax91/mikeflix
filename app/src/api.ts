@@ -102,6 +102,8 @@ export const api = {
   watchlist: (userToken: string) => j<{ ids: string[] }>('/api/me/watchlist', { headers: { 'x-plex-user-token': userToken } }),
   setWatchlist: (userToken: string, id: string, add: boolean) =>
     j<{ ok: boolean }>('/api/me/watchlist', { method: 'POST', headers: { 'x-plex-user-token': userToken }, body: JSON.stringify({ id, add }) }),
+  setSeen: (userToken: string, id: string, seen: boolean) =>
+    j<{ ok: boolean }>('/api/me/seen', { method: 'POST', headers: { 'x-plex-user-token': userToken }, body: JSON.stringify({ id, seen }) }),
   checkArrivals: (key: string) => j<{ added: number }>('/api/manage/check-arrivals', { method: 'POST', headers: { 'x-admin-key': key } }),
 };
 

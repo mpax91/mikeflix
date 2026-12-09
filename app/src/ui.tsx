@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { thumb, type Item } from './api';
-import { go, openTitle, setName, useStore } from './store';
+import { go, isSeen, openTitle, setName, useStore } from './store';
 
 function hash(s: string): number {
   let h = 0;
@@ -39,8 +39,9 @@ export function Poster({ id, title, has = true, w = 360, src, className }: { id?
 }
 
 export function Tile({ item, w = 180, rank, progress }: { item: Item; w?: number; rank?: number; progress?: number }) {
-  const { list, me } = useStore();
-  const watched = me?.watched[item.id];
+  const st = useStore();
+  const { list, me } = st;
+  const watched = isSeen(st, item.id) ? 1 : me?.watched[item.id];
   return (
     <button className="tile" onClick={() => openTitle(item.id)} aria-label={item.t}>
       {rank ? <span className="tile__rank">{rank}</span> : null}
@@ -58,12 +59,34 @@ export function Tile({ item, w = 180, rank, progress }: { item: Item; w?: number
 
 export const isNew = (it: Item) => !!it.a && Date.now() - Date.parse(it.a) < 14 * 86400000;
 
+const SMALL = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'on', 'in', 'for', 'to', 'at', 'by', 'vs', 'with', 'from', '&']);
+/** "Laugh-out-loud comedies" → "Laugh-Out-Loud Comedies". Leaves existing
+ * capitals alone (MikeFlix, IMDb, title names) and small words lowercase. */
+export function titleCase(s: string): string {
+  return s
+    .split(' ')
+    .map((w, i) => {
+      // Small words stay as written: "of" stays lowercase, the "The" in a
+      // title like "The Office" stays capitalized.
+      if (i > 0 && SMALL.has(w.toLowerCase())) return w;
+      return w
+        .split('-')
+        .map((p) => {
+          const k = p.search(/[a-z0-9]/i);
+          if (k < 0 || /[0-9]/.test(p.charAt(k))) return p; // '80s stays '80s
+          return p.slice(0, k) + p.charAt(k).toUpperCase() + p.slice(k + 1);
+        })
+        .join('-');
+    })
+    .join(' ');
+}
+
 export function Row({ title, sub, items, rank, to, progress, special }: { title: string; sub?: string; items: Item[]; rank?: boolean; to?: string; progress?: Record<string, number>; special?: boolean }) {
   if (!items.length) return null;
   return (
     <section className={`row ${special ? 'row--special' : ''} ${rank ? 'row--rank' : ''}`}>
       <div className="row__head">
-        <h2>{title}</h2>
+        <h2>{titleCase(title)}</h2>
         {sub ? <span>{sub}</span> : null}
         {to ? (
           <button className="row__all" onClick={() => go(to)}>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Item } from './api';
 import { local } from './api';
 import { Loading } from './Home';
-import { go, openTitle, useRoute, useStore } from './store';
+import { go, isSeen, openTitle, useRoute, useStore } from './store';
 import { Tile } from './ui';
 
 /** Search everything: titles, actors, directors, studios, collections,
@@ -44,7 +44,8 @@ interface Indexed {
 }
 
 export function Search() {
-  const { items, me } = useStore();
+  const st = useStore();
+  const { items, me, seen } = st;
   const route = useRoute();
   const facet = route[1] && FACETS.includes(route[1]) ? (route[1] as Facet) : null;
   const facetValue = facet ? decodeURIComponent(route[2] ?? '') : '';
@@ -100,7 +101,7 @@ export function Search() {
     if (kind === 'Kids' && !KIDS.test((it.cr ?? '').replace(/^\w+\//, ''))) return false;
     if (minImdb && rating(it) < minImdb) return false;
     if (fresh && (it.rc ?? 0) < 90) return false;
-    if (hideWatched && me?.watched[it.id] === 1) return false;
+    if (hideWatched && isSeen({ me, seen }, it.id)) return false;
     return true;
   };
 
@@ -142,7 +143,7 @@ export function Search() {
     else if (sort === 'year') sorted.sort((a, b) => (b.it.y ?? 0) - (a.it.y ?? 0));
     else sorted.sort((a, b) => (b.it.a ?? '').localeCompare(a.it.a ?? ''));
     return sorted.map((x) => x.it);
-  }, [index, nq, facet, facetValue, kind, sort, minImdb, fresh, hideWatched, me]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [index, nq, facet, facetValue, kind, sort, minImdb, fresh, hideWatched, me, seen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!items) return <Loading />;
 
@@ -196,7 +197,7 @@ export function Search() {
           <button className={`chip chip--ghost ${fresh ? 'is-on' : ''}`} onClick={() => setFresh(!fresh)}>
             🍅 90%+
           </button>
-          {me && !me.noAccess ? (
+          {(me && !me.noAccess) || seen.length ? (
             <button className={`chip chip--ghost ${hideWatched ? 'is-on' : ''}`} onClick={() => setHideWatched(!hideWatched)}>
               Unwatched
             </button>

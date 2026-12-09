@@ -4,7 +4,7 @@ import { getKidAges, kidsLabel, kidsRows } from './Kids';
 import { MIKES_PICKS } from './picks';
 import { currentSeason, inSeason } from './picker';
 import { StatsHero } from './StatsHero';
-import { go, setDrawer, useStore } from './store';
+import { go, isSeen, setDrawer, useStore } from './store';
 import { Row, Wordmark } from './ui';
 
 const byAdded = (a: Item, b: Item) => (b.a ?? '').localeCompare(a.a ?? '');
@@ -37,14 +37,15 @@ interface RowDef {
 }
 
 export function Home() {
-  const { items, byId, list, trending, me, plex } = useStore();
+  const { items, byId, list, trending, me, plex, seen } = useStore();
 
   const rows = useMemo<RowDef[] | null>(() => {
     if (!items) return null;
     const movies = items.filter((i) => i.k === 'm');
     const shows = items.filter((i) => i.k === 's');
-    const watched = me?.watched ?? {};
-    const unseen = (i: Item) => watched[i.id] !== 1;
+    const watched: Record<string, number> = { ...(me?.watched ?? {}) };
+    for (const id of seen) watched[id] = 1;
+    const unseen = (i: Item) => !isSeen({ me, seen }, i.id);
     const out: RowDef[] = [];
     const add = (r: RowDef, min = 5) => {
       const seen = new Set<string>();
@@ -75,7 +76,7 @@ export function Home() {
     if (season) add({ key: 'season', title: `${season.icon} ${season.label} vault`, items: daily(items.filter((i) => inSeason(season, i)), 's') });
 
     // "Because you watched": a recent watch, then same director/cast/genres.
-    if (me && Object.keys(watched).length) {
+    if (Object.keys(watched).length) {
       const seed = pickOfDay(
         items.filter((i) => watched[i.id] && (i.c?.length || i.d?.length)),
         'byw',
@@ -126,7 +127,7 @@ export function Home() {
     const topIds = new Set(trending);
     add({ key: 'gems', title: 'Hidden gems', sub: 'highly rated, easy to miss', items: daily(items.filter((i) => score(i) >= 7.6 && !topIds.has(i.id) && i.a && Date.now() - Date.parse(i.a) > 365 * 86400000 && unseen(i)), 'g') });
     return out;
-  }, [items, byId, trending, me, plex]);
+  }, [items, byId, trending, me, plex, seen]);
 
   if (!rows) return <Loading />;
   const mine = list.map((id) => byId.get(id)).filter(Boolean) as Item[];

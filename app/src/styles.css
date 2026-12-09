@@ -150,7 +150,7 @@ main { min-height: 100dvh; }
 .detail__meta { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; color: var(--muted); font-size: 14px; align-items: center; }
 .pill { border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 5px; padding: 0 5px; font-size: 12px; font-weight: 700; color: #e4def0; }
 .star { color: var(--gold); font-weight: 700; }
-.detail__actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; padding: 18px; }
+.detail__actions { display: grid; grid-template-columns: 1.5fr 1fr auto; gap: 8px; padding: 18px; }
 .detail__genres { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px; }
 .detail__genres span { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: #d7d0e6; }
 .detail__summary { padding: 4px 18px; line-height: 1.55; color: #ddd7ea; font-size: 15px; }
@@ -603,3 +603,13 @@ em.lookup__have { color: var(--mint); }
 .kidspromo__go { margin-left: auto; font-size: 28px; color: var(--muted); }
 
 .reportchip { display: block; margin: -6px 18px 10px; color: var(--muted); font-size: 13px; font-weight: 600; padding: 4px 0; text-align: left; }
+
+.morelike { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.morelike h3 { font-size: 20px; padding: 0 18px; }
+.morelike .grid { padding-top: 10px; }
+
+.btn--icon { padding: 0 12px; flex-direction: column; gap: 0; line-height: 1.1; font-size: 16px; min-width: 64px; }
+.btn--icon small { font-size: 10px; font-weight: 700; color: var(--muted); }
+.btn--seen { background: rgba(46, 230, 166, 0.16); border-color: rgba(46, 230, 166, 0.5); color: var(--mint); }
+.btn--seen small { color: var(--mint); }
+.round--seen { width: 42px; height: 42px; font-size: 17px; color: var(--muted); }
