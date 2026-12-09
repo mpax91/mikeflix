@@ -1,7 +1,7 @@
 {
   "name": "MikeFlix",
   "short_name": "MikeFlix",
-  "description": "Browse what's on MikeFlix, request what's missing, and let the Movie Night Machine pick for you.",
+  "description": "Mike's movies & shows for friends & family. Browse, request anything that's missing, and let the Movie Night Machine pick what to watch.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
