@@ -632,3 +632,21 @@ em.lookup__have { color: var(--mint); }
 .access__form { display: grid; gap: 12px; }
 .reportchip { white-space: nowrap; }
 @media (max-width: 400px) { .reportchip small { display: none; } }
+
+/* ---------- swipe card: flip button + back of the box ---------- */
+.flipbtn { position: absolute; top: 12px; right: 12px; z-index: 4; display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 999px; background: rgba(10, 8, 16, 0.72); border: 1px solid rgba(255, 255, 255, 0.18); color: #fff; font-size: 12px; font-weight: 750; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.flipbtn:active { transform: scale(0.94); }
+.card.is-peek .card__face { transform: rotateY(-28deg); transition: transform 0.45s cubic-bezier(0.3, 0.9, 0.3, 1); }
+.card__back { background: radial-gradient(120% 60% at 50% 0%, rgba(226, 27, 35, 0.16), transparent 60%), linear-gradient(170deg, #241b38, #121019); padding: 20px 18px 16px; gap: 12px; overflow: hidden; }
+.cb__head { display: flex; gap: 14px; align-items: flex-start; padding-right: 74px; }
+.cb__thumb { flex: 0 0 74px; aspect-ratio: 2 / 3; border-radius: 8px; box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.9); }
+.cb__thumb .poster__fallback { font-size: 9px; }
+.card__back .cb__head h3 { font-size: 22px; line-height: 1.08; text-wrap: balance; }
+.cb__meta { margin: 4px 0 0 !important; color: var(--muted) !important; font-size: 13px; }
+.cb__badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.card__back .cb__plot { font-size: 15px; line-height: 1.5; color: #e9e3f3; display: -webkit-box; -webkit-line-clamp: 11; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
+.cb__credits { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.cb__credits dt { color: var(--muted); }
+.cb__credits dd { margin: 0; color: #e9e3f3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card__back .cb__why { margin: 0; font-size: 13px; color: var(--gold); font-weight: 650; }
+.card__back .card__tap { margin-top: auto !important; text-align: center; }

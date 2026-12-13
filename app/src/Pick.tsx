@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { local, plexLink, thumb, type Item } from './api';
+import { api, local, plexLink, thumb, type Item } from './api';
 import { Loading } from './Home';
 import {
   blankAnswers,
@@ -664,6 +664,110 @@ function Players({ crowd, onGo, onBack }: { crowd: Crowd; onGo: (names: string[]
 
 const FLING = 95;
 
+// ---------- the back of the box ----------
+type Back = { summary: string | null; cast: { n: string }[]; directors: string[]; ir: number | null; rc: number | null; ra: number | null; seasons: number };
+const backs = new Map<string, Back | 'loading'>();
+const backSubs = new Set<() => void>();
+function loadBack(id: string) {
+  if (backs.has(id)) return;
+  backs.set(id, 'loading');
+  api
+    .item(id)
+    .then((d) => {
+      backs.set(id, { summary: d.summary, cast: d.cast, directors: d.directors, ir: d.ir ?? null, rc: d.rc ?? null, ra: d.ra ?? null, seasons: d.seasons.filter((x) => x.n > 0).length || d.seasons.length });
+      backSubs.forEach((f) => f());
+    })
+    .catch(() => backs.delete(id));
+}
+function useBack(id: string): Back | null {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const f = () => force((n) => n + 1);
+    backSubs.add(f);
+    loadBack(id);
+    return () => {
+      backSubs.delete(f);
+    };
+  }, [id]);
+  const b = backs.get(id);
+  return b && b !== 'loading' ? b : null;
+}
+
+/** Small round button that flips the card without counting as a swipe. */
+function FlipButton({ label, onFlip }: { label: string; onFlip: () => void }) {
+  return (
+    <button
+      className="flipbtn"
+      aria-label={label}
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        onFlip();
+      }}
+    >
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+        <path d="M20 4v5h-5" />
+      </svg>
+      <span>{label}</span>
+    </button>
+  );
+}
+
+/** Like the back of a DVD case: thumbnail, credits, ratings, the full plot. */
+function CardBack({ card, onFlip }: { card: Card; onFlip: () => void }) {
+  const it = card.item;
+  const back = useBack(it.id);
+  const imdb = back?.ir ?? it.ir ?? null;
+  const rc = back?.rc ?? it.rc ?? null;
+  const ra = back?.ra ?? it.ra ?? null;
+  const cast = back?.cast?.length ? back.cast.map((c) => c.n) : (it.c ?? []);
+  const directors = back?.directors?.length ? back.directors : (it.d ?? []);
+  const summary = back?.summary || it.s || '';
+  const meta = [it.y, it.k === 's' ? `${back?.seasons ?? it.ss ?? 1} season${(back?.seasons ?? it.ss ?? 1) > 1 ? 's' : ''}` : fmtMin(it.min), it.cr?.replace(/^\w+\//, '')].filter(Boolean);
+  return (
+    <div className="card__back">
+      <FlipButton label="Front" onFlip={onFlip} />
+      <div className="cb__head">
+        <Poster id={it.id} title={it.t} has={!!it.p} w={180} className="cb__thumb" />
+        <div>
+          <h3>{it.t}</h3>
+          <p className="cb__meta">{meta.join(' · ')}</p>
+          <div className="cb__badges">
+            {imdb ? <span className="badge badge--imdb">IMDb {imdb.toFixed(1)}</span> : null}
+            {rc ? <span className="badge">🍅 {rc}%</span> : null}
+            {ra ? <span className="badge">🍿 {ra}%</span> : null}
+          </div>
+        </div>
+      </div>
+      <p className="cb__plot">{summary || 'No summary on this one. Live dangerously.'}</p>
+      <dl className="cb__credits">
+        {cast.length ? (
+          <>
+            <dt>Starring</dt>
+            <dd>{cast.slice(0, 4).join(', ')}</dd>
+          </>
+        ) : null}
+        {directors.length ? (
+          <>
+            <dt>{it.k === 's' ? 'Created by' : 'Directed by'}</dt>
+            <dd>{directors.slice(0, 2).join(', ')}</dd>
+          </>
+        ) : null}
+        {it.g.length ? (
+          <>
+            <dt>Genre</dt>
+            <dd>{it.g.slice(0, 3).join(' / ')}</dd>
+          </>
+        ) : null}
+      </dl>
+      {card.why ? <p className="cb__why">{card.why}</p> : null}
+      {card.pairsWith ? <p className="card__pairs">🥂 {card.pairsWith}</p> : null}
+      <p className="card__tap">Swipe from here too · tap to flip back</p>
+    </div>
+  );
+}
+
 function Deck({ cards, who, solo, onDone, onQuit }: { cards: Card[]; who: string | null; solo: boolean; onDone: (v: Record<string, Dir>, starred: string | null) => void; onQuit: () => void }) {
   const [i, setI] = useState(0);
   const [hist, setHist] = useState<{ id: string; dir: Dir }[]>([]);
@@ -678,6 +782,24 @@ function Deck({ cards, who, solo, onDone, onQuit }: { cards: Card[]; who: string
     // Warm the posters so each card's art is there when it reaches the top.
     for (const c of cards) if (c.item.p) new Image().src = thumb(c.item.id, 720);
   }, [cards]);
+  useEffect(() => {
+    // Load the "back of the box" (full plot, cast) for this card and the next.
+    for (const c of cards.slice(i, i + 2)) loadBack(c.item.id);
+  }, [cards, i]);
+  // One-time hint: the first card ever does a little half-flip.
+  const [peek, setPeek] = useState(false);
+  useEffect(() => {
+    if (coach || local.get('flipHint', false)) return;
+    const t1 = setTimeout(() => setPeek(true), 900);
+    const t2 = setTimeout(() => {
+      setPeek(false);
+      local.set('flipHint', true);
+    }, 1900);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [coach]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!cards.length)
     return (
@@ -742,7 +864,7 @@ function Deck({ cards, who, solo, onDone, onQuit }: { cards: Card[]; who: string
         ) : null}
         {card ? (
           <div
-            className={`card ${flipped ? 'is-flipped' : ''}`}
+            className={`card ${flipped ? 'is-flipped' : ''} ${peek && !flipped && !coach ? 'is-peek' : ''}`}
             style={style}
             onPointerDown={(e) => {
               (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -775,6 +897,7 @@ function Deck({ cards, who, solo, onDone, onQuit }: { cards: Card[]; who: string
           >
             <div className="card__face">
               <Poster id={card.item.id} title={card.item.t} has={!!card.item.p} w={720} />
+              <FlipButton label="Read the back" onFlip={() => setFlipped(true)} />
               <div className="card__shade" />
               <div className={`stamp stamp--yes ${lean === 'yes' || fling === 'yes' ? 'is-on' : ''}`}>YES</div>
               <div className={`stamp stamp--no ${lean === 'no' || fling === 'no' ? 'is-on' : ''}`}>NOPE</div>
@@ -786,18 +909,13 @@ function Deck({ cards, who, solo, onDone, onQuit }: { cards: Card[]; who: string
                   <span>{card.episodes ? `${card.episodes} eps · ${fmtMin(card.minutes)}` : fmtMin(card.minutes)}</span>
                   {card.item.g[0] ? <span>{card.item.g[0]}</span> : null}
                   {card.item.cr ? <span className="pill">{card.item.cr.replace(/^\w+\//, '')}</span> : null}
-                  {card.item.r ? <span className="star">★ {card.item.r.toFixed(1)}</span> : null}
+                  {card.item.ir ? <span className="badge badge--imdb">IMDb {card.item.ir.toFixed(1)}</span> : card.item.r ? <span className="star">★ {card.item.r.toFixed(1)}</span> : null}
                 </div>
                 {card.why ? <p className="card__why">{card.why}</p> : null}
-                <p className="card__tap">Tap for the plot · 👁 = seen it</p>
+                <p className="card__tap">Tap the card to read the back</p>
               </div>
             </div>
-            <div className="card__back">
-              <h3>{card.item.t}</h3>
-              <p>{card.item.s || 'No summary on this one. Live dangerously.'}</p>
-              {card.pairsWith ? <p className="card__pairs">🥂 {card.pairsWith}</p> : null}
-              <p className="card__tap">Tap to flip back</p>
-            </div>
+            <CardBack card={card} onFlip={() => setFlipped(false)} />
           </div>
         ) : null}
         {coach ? (

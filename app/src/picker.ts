@@ -251,7 +251,7 @@ export function score(it: Item, a: Answers, taste: Taste): { score: number; why:
   if (a.fire) pair += gscore(g, { romance: 0.3, family: 0.2, drama: 0.2, fantasy: 0.2 }) + (/\b(cabin|christmas|winter|castle)/i.test(it.s) ? 0.2 : 0);
   pair = Math.max(-1, Math.min(1, pair));
   const crowd = Math.max(-0.5, Math.min(1, gscore(g, CROWD[a.crowd]) - (a.crowd === 'couple' && g.some((x) => /^(family|kids)$/i.test(x)) ? 0.4 : 0)));
-  const quality = it.r != null ? Math.min(1, it.r / 10) : 0.6;
+  const quality = (it.ir ?? it.r) != null ? Math.min(1, (it.ir ?? it.r)! / 10) : 0.6;
   let used = it.min;
   let episodes = 0;
   if (it.k === 's') {
@@ -282,7 +282,8 @@ export function score(it: Item, a: Answers, taste: Taste): { score: number; why:
   if (a.era === 'classic' && it.y) bits.push(`a ${Math.floor(it.y / 10) * 10}s classic`);
   if (a.era === 'new' && it.y && it.y >= THIS_YEAR - 1) bits.push('brand new');
   if (age <= 30) bits.push('new on MikeFlix');
-  if (it.r != null && it.r >= 7.8) bits.push(`rated ${it.r.toFixed(1)}`);
+  const rating = it.ir ?? it.r;
+  if (rating != null && rating >= 7.8) bits.push(`${it.ir != null ? 'IMDb ' : 'rated '}${rating.toFixed(1)}`);
   if (ts >= 0.75) bits.push('right up your alley lately');
   const why = bits.slice(0, 3).join(' · ');
   return { score: s, why: why.charAt(0).toUpperCase() + why.slice(1), used, episodes };
